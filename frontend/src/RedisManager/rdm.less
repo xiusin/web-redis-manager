@@ -1,11 +1,59 @@
-@primary-color: #17233d;
+// ---------------------------------------------
+// RDM 设计令牌: 颜色 / 圆角 / 阴影 / 间距
+// 页面与组件统一从这里取值, 避免散落硬编码
+// ---------------------------------------------
+@font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+  "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+@font-mono: "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-@border-width-base : 0px;            // width of the border for a component
+// 品牌色
+@brand: #2f6bff;
+@brand-hover: #5486ff;
+@brand-active: #1c53e0;
+@brand-soft: rgba(47, 107, 255, 0.08);
 
-@btn-border-radius: 0px;
+// 语义色
+@success: #12b76a;
+@warning: #f79009;
+@danger: #f04438;
+@info: #2e90fa;
 
-@btn-border-radius-small: 0px;
+// 中性色
+@ink-900: #0f1729;
+@ink-700: #1f2937;
+@ink-600: #344054;
+@ink-500: #475467;
+@ink-400: #667085;
+@ink-300: #98a2b3;
+@ink-200: #d0d5dd;
+@ink-100: #eaecf0;
+@ink-50: #f2f4f7;
+@surface: #ffffff;
+@app-bg: #f7f8fa;
+@app-bg-deep: #eef1f6;
 
-@border-radius-base: 0px;
+// 圆角
+@radius-sm: 4px;
+@radius: 8px;
+@radius-lg: 12px;
 
-@border-radius-small: 0px;
+// 阴影
+@shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+@shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+@shadow-md: 0 6px 16px rgba(16, 24, 40, 0.08), 0 2px 6px rgba(16, 24, 40, 0.04);
+@shadow-lg: 0 16px 40px rgba(16, 24, 40, 0.12);
+
+// 尺寸
+@topbar-height: 52px;
+@quickbar-height: 44px;
+@statusbar-height: 26px;
+
+// 原生控件外观: 让滚动条、选择框与整体风格一致
+* {
+  scrollbar-width: thin;
+  scrollbar-color: @ink-200 transparent;
+}
+
+::selection {
+  background: fade(@brand, 18%);
+}
