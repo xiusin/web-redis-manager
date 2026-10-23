@@ -70,33 +70,24 @@
                     </Tree>
                 </Sider>
                 <Content class="key-list"
-                    :style="{ background: '#fff', width: '300px', maxWidth: '300px', minWidth: '300px', 'overflow-y': 'auto', 'overflow-x': 'hidden', 'position': 'relative' }">
-                    <Input placeholder="filter rule: *" clearable @on-enter="clickEvent(currentDbNode)" v-model="keyFilter"
-                        style="width: 100%;">
-                    <Icon @click="clickEvent(currentDbNode)" type="ios-search" slot="suffix" style="cursor: pointer" />
+                    :style="{ background: '#fff', width: '300px', maxWidth: '300px', minWidth: '300px', 'overflow': 'hidden', 'position': 'relative' }">
+                    <Input placeholder="filter rule: *" clearable @on-enter="reloadKeys" @on-change="onKeyFilterChange"
+                        v-model="keyFilter" style="width: 100%;">
+                    <Icon @click="reloadKeys" type="ios-search" slot="suffix" style="cursor: pointer" />
                     </Input>
-                    <div style='height: calc(100% - 72px); overflow-y: auto; overflow-x: hidden;'>
-                        <List size="small">
-                            <ListItem :ref="keyItem.title" v-for="keyItem in keysList" :key="keyItem.title"
-                                style="width: 100%; height: 30px; line-height: 30px; padding: 0 5px">
-                                <ListItemMeta @click.native="selectChange([keyItem])">
-                                    <template slot="title">
-                                        {{ keyItem.title }}
-                                    </template>
-                                </ListItemMeta>
-                                <template slot="action">
-                                    <li @click="removeKey(keyItem.title)">
-                                        <Icon type="ios-trash-outline" slot="suffix" />
-                                    </li>
-                                </template>
-                            </ListItem>
-                        </List>
+                    <div v-if="keyCursor !== '0' || currentTotalKeyNum > keysList.length" class="key-more"
+                        @click="loadMoreKeys">
+                        <Icon type="ios-arrow-down" /> Load more ({{ keysList.length }}/{{ currentTotalKeyNum }})
+                    </div>
+                    <div :style="{ height: keyCursor !== '0' || currentTotalKeyNum > keysList.length ? 'calc(100% - 58px)' : 'calc(100% - 32px)', overflow: 'hidden' }">
+                        <VirtualList :items="filteredKeys" :active-index="activeKeyIndex" removable
+                            height="100%" @on-select="selectKey" @on-remove="removeKey" />
                     </div>
                 </Content>
                 <Layout>
                     <Content
                         :style="!isQtWebView() ? { height: '100%', minWidth: '800px', background: '#fff', borderLeft: '1px solid #ccc' } : { height: '100%', background: '#fff' }">
-                        <Spin size="large" fix v-if="keyLoading && isQtWebView()">
+                        <Spin size="large" fix v-if="keyLoading">
                             <span style="color: firebrick; font-size: 16px;">loading: {{ currentLoadingKey }}</span>
                         </Spin>
                         <div v-if="currentConnectionId && currentDbIndex > -1 && typeof tabs[getTabsKey()] !== 'undefined' && !isEmptyObj(tabs[getTabsKey()]['keys'])"
@@ -124,7 +115,7 @@
                                         </Col>
                                     </Row>
                                     <div v-if="data.type === 'string'"
-                                        style="margin-top: 3px; height: 800px; overflow: auto">
+                                        style="margin-top: 3px; height: calc(100% - 44px); min-height: 300px; overflow: auto">
                                         <codemirror v-model="data.data" ref="stringCodeMirror" :options="editorOpt" />
                                         <Row type="flex">
                                             <Col span="24" style="text-align: right">
@@ -140,7 +131,7 @@
                                             <Col span="18">
                                             <Table :highlightRow="true" @on-row-click="getRowData" ref="currentRowTable"
                                                 border height="470" :columns="getColumns(data.type)"
-                                                :data="formatItem(data.type, data.data, data.current, data.size)" />
+                                                :data="formatItem(data.type, data.data, data.current, data.size, key)" />
                                             </Col>
                                             <Col span="6">
                                             <Card style="height:470px;border-left: none;" dis-hover>
@@ -151,7 +142,7 @@
                                                     <Alert v-if="data.count > data.size" type="warning">共有{{ data.count
                                                     }}条,本次仅返回{{ data.size }}条</Alert>
                                                     <Page :current="data.current" :page-size="data.size" :total="data.count"
-                                                        :transfer="true" @on-change="(page) => changePage(page, data)"
+                                                        :transfer="true" @on-change="(page) => changePage(page, data, key)"
                                                         simple>
                                                     </Page>
                                                 </div>
@@ -273,7 +264,7 @@
             </div>
         </Modal>
 
-        <Modal v-model="ttlModal" width="360">
+        <Modal v-model="ttlModal" width="360" :loading="modal_loading">
             <p slot="header" style="color:#f60;">
                 <Icon type="ios-information-circle"></Icon>
                 <span>Set TTL</span>
@@ -415,7 +406,7 @@
         </Modal>
 
 
-        <Modal v-model="moveKey.modal" @on-ok="moveKeyOk">
+        <Modal v-model="moveKey.modal" @on-ok="moveKeyOk" :loading="modal_loading">
             <div style="padding: 30px">
                 <Form :label-width="50">
                     <FormItem label="DB：">
@@ -441,6 +432,7 @@ import $ from 'jquery'
 import CryptoJS from 'crypto-js'
 
 import InfoTabs from './components/infoTabs'
+import VirtualList from './components/VirtualList'
 import AddRowModal from './components/modals/addRowModal'
 
 import 'codemirror/lib/codemirror.css'
@@ -473,7 +465,8 @@ export default {
         AddRowModal,
         codemirror,
         VueTerminal,
-        InfoTabs
+        InfoTabs,
+        VirtualList
     },
     data() {
         return {
@@ -492,6 +485,12 @@ export default {
                 gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter']
             },
             keysList: [], // DB的key列表
+            keyCache: {}, // 分页解析结果缓存, 避免每次渲染/翻页都全量 parse
+            searchCacheFlag: {}, // 每个 key 的缓存版本号, 数据变更后自增使缓存失效
+            hoverKey: '', // 树节点 hover 状态, 控制删除按钮显隐
+            keyCursor: '0', // key 列表 SCAN 游标, '0' 表示已到末尾
+            keyPageSize: 3000, // 单次拉取的 key 数量
+            activeKeyIndex: -1, // 当前选中的 key 在列表中的下标
             connectionDbNums: {},
             customChannel: '',
             chanMegs: {}, // 消息内容
@@ -544,6 +543,18 @@ export default {
             moveKey: { db: -1, modal: false, key: '' }
         }
     },
+    computed: {
+        // 本地过滤 key 列表: 输入即筛, 不必每次回车打后端
+        filteredKeys() {
+            const filter = (this.keyFilter || '').trim().toLowerCase()
+            if (filter === '') return this.keysList
+            const list = []
+            for (let i = 0; i < this.keysList.length; i++) {
+                if (this.keysList[i].toLowerCase().indexOf(filter) > -1) list.push(this.keysList[i])
+            }
+            return list
+        }
+    },
     mounted() {
         window.isQtWebView = false
         if (!window.require) {
@@ -577,7 +588,7 @@ export default {
                     index: dbIdx
                 }, (res) => {
                     this.confirmModal = false
-                    this.tabs[this.getTabsKey()]['keys'] = {}
+                    this.clearCurrentTabs()
                 })
             }
             window.showAddKeyModal = (serverIdx, dbIdx) => {
@@ -598,18 +609,35 @@ export default {
         }
     },
     methods: {
-        changePage(page, data) {
+        changePage(page, data, key) {
+            // 切换页时清掉上一页的选中行, 避免删除操作作用到别的行的数据
             data.current = page
+            this.currentSelectRowData = {}
+            this.invalidateCache(key)
         },
         showMoveKeyModal(key) {
             this.moveKey.modal = true
             this.moveKey.key = key
         },
         moveKeyOk() {
+            if (this.moveKey.db < 0) {
+                this.$Message.error('请选择目标DB')
+                return
+            }
+            this.modal_loading = true
             Api.moveKey({ id: this.currentConnectionId, index: this.currentDbIndex, key: this.moveKey.key, todb: this.moveKey.db }, (data) => {
+                this.modal_loading = false
                 if (data.status !== 200) {
                     this.$Message.error(data.msg)
                     return
+                }
+                // 移走后当前库已无此 key, 同步移除标签与列表项
+                const movedKey = this.moveKey.key
+                this.handleTabRemove(movedKey)
+                const index = this.keysList.indexOf(movedKey)
+                if (index > -1) {
+                    this.keysList.splice(index, 1)
+                    this.updateDbKeyCount('sub')
                 }
                 this.moveKey.modal = false
                 this.moveKey.db = -1
@@ -667,14 +695,22 @@ export default {
                 }, (data) => {
                     if (data.status === 200) {
                         this.renameModal = false
-                        this.keysList.forEach((item, index) => {
-                            if (item.title === this.renameValue.old) {
-                                delete this.tabs[this.getTabsKey()].keys[this.renameValue.old]
-                                this.tabs = Object.assign({}, this.tabs)
-                                this.keysList[index].title = this.renameValue.new
-                                this.selectChange([this.keysList[index]])
-                            }
-                        })
+                        const oldKey = this.renameValue.old
+                        const newKey = this.renameValue.new
+                        const index = this.keysList.indexOf(oldKey)
+                        if (index > -1) {
+                            this.keysList.splice(index, 1, newKey)
+                        }
+                        const tab = this.tabs[this.getTabsKey()]
+                        if (tab && tab.keys && tab.keys[oldKey]) {
+                            const value = tab.keys[oldKey]
+                            this.$delete(tab.keys, oldKey)
+                            this.$set(tab.keys, newKey, value)
+                            if (this.currentKey === oldKey) this.currentKey = newKey
+                        }
+                        if (index > -1) {
+                            this.selectKey(index, newKey)
+                        }
                         this.renameValue = { 'old': '', 'new': '' }
                     } else {
                         this.$Message.error(data.msg)
@@ -798,7 +834,9 @@ export default {
             })
         },
         isEmptyObj(obj) {
-            return JSON.stringify(obj) === '{}'
+            if (!obj) return true
+            for (const k in obj) return false
+            return true
         },
         addNewKey() {
             this.modal_loading = true
@@ -814,17 +852,21 @@ export default {
                 this.currentConnectionId = this.newValue.redis_id
                 this.currentDbIndex = this.newValue.db
                 this.modal_loading = false
-                if (typeof this.tabs[this.getTabsKey()] === undefined) {
-                    this.tabs[this.getTabsKey()] = { keys: {} }
-                    this.tabs = Object.assign({}, this.tabs) // 绑定为动态变量,否则页面不会动态渲染
+                if (typeof this.tabs[this.getTabsKey()] === 'undefined') {
+                    this.$set(this.tabs, this.getTabsKey(), { keys: {} })
                 }
                 if (res.status !== 200) {
                     this.$Message.error(res.msg)
                 } else {
                     this.$Message.success(res.msg)
                     this.addKeyModal = false
-                    // todo 刷新Tree的节点
-                    if (this.currentHandleNodeData.data.expand) {
+                    // 新 key 直接进左侧列表, 避免新增后必须手动刷新整库
+                    if (this.keysList.indexOf(param.key) === -1) {
+                        this.keysList.push(param.key)
+                        this.keyFilter = ''
+                    }
+                    const handleData = this.currentHandleNodeData.data
+                    if (handleData && handleData.expand) {
                         this.append(this.currentHandleNodeData.data, param, 'addkey')  // 只有父节点展开的时候才添加节点
                     }
                     this.currentHandleNodeData = {}
@@ -903,6 +945,7 @@ export default {
                     delete data.data[this.currentSelectRowData.key]
                 }
                 this.currentSelectRowData = { 'value': '' }
+                this.invalidateCache(key)
             })
         },
         addRow(key, data) {
@@ -987,18 +1030,23 @@ export default {
                     this.ttlModal = false
                     this.$Message.success(res.msg)
                     if (action === 'addrow') {
+                        // 用 $set/$delete 保证 hash/list 等新增行能触发重渲染
+                        const rows = data.data.data
                         if (type === 'hash') {
-                            data.data.data[newRowKey] = data.newRowValue
+                            this.$set(rows, newRowKey, data.newRowValue)
                         } else if (type === 'zset') {
-                            data.data.data.push({ 'score': newRowKey, 'value': data.newRowValue })
+                            rows.push({ 'score': newRowKey, 'value': data.newRowValue })
                         } else if (type === 'stream') {
-                            let item = {}
+                            const item = {}
                             item[res.data.id] = data.newRowValue.split('\n')
-                            data.data.data.push(item)
+                            rows.push(item)
                         } else {
-                            data.data.data.push(data.newRowValue)
+                            rows.push(data.newRowValue)
                         }
+                        data.count = (data.count || 0) + 1
                     }
+                    // 数据已变, 缓存必须失效
+                    this.invalidateCache(key)
                 }
             })
         },
@@ -1021,12 +1069,12 @@ export default {
                         callback()
                     }
 
-                    for (const i in this.keysList) {
-                        if (this.keysList[i].title === key) {
-                            this.keysList.splice(i, 1)
-                            this.updateDbKeyCount('sub')
-                        }
+                    const index = this.keysList.indexOf(key)
+                    if (index > -1) {
+                        this.keysList.splice(index, 1)
+                        this.updateDbKeyCount('sub')
                     }
+                    this.activeKeyIndex = -1
                 })
             }
             if (!this.isQtWebView()) {
@@ -1049,60 +1097,68 @@ export default {
                     this.$Message.error(res.msg)
                     return
                 } else if (res.status === 5001) {
-                    let prv = ''
-                    delete this.tabs[this.getTabsKey()].keys[key]
-                    for (let i in this.tabs[this.getTabsKey()].keys) {
-                        prv = i
-                    }
-                    this.currentKey = prv
-                    this.tabs = Object.assign({}, this.tabs) // 绑定为动态变量,否则页面不会动态渲染
+                    this.deleteTabKey(key)
                     return
                 }
-                this.tabs[this.getTabsKey()].keys[key] = res.data
-                this.tabs = Object.assign({}, this.tabs)
+                this.$set(this.tabs[this.getTabsKey()].keys, key, res.data)
+                this.invalidateCache(key)
                 this.currentKey = key
             })
         },
         handleTabRemove(key) {
-            let prv = ''
-            for (let i in this.tabs[this.getTabsKey()].keys) {
-                if (i === key) {
-                    break
-                }
-                prv = i
+            this.deleteTabKey(key)
+            this.$delete(this.keyCache, key)
+        },
+        clearCurrentTabs() {
+            const tab = this.tabs[this.getTabsKey()]
+            if (tab) {
+                tab.keys = {}
             }
-            delete this.tabs[this.getTabsKey()].keys[key]
-            this.currentKey = prv
+            this.keyCache = {}
+            this.activeKeyIndex = -1
+            this.currentKey = ''
+        },
+        clearTerminal() {
+            const content = window.document.querySelector('#terminal .content')
+            if (content) content.innerHTML = ''
         },
         getTabsKey() {
             return this.currentConnectionId + '-' + this.currentDbIndex
         },
+        selectKey(index, key) {
+            this.activeKeyIndex = index
+            this.selectChange([{
+                title: key,
+                index: this.currentDbIndex,
+                redis_id: this.currentConnectionId,
+                action: 'get_value'
+            }])
+        },
         selectChange(nodes, e) {
-            if (nodes.length === 0) return
-            let node = nodes[0]
-
-            const childs = this.$refs[node.title].at(0).$el.parentElement.childNodes
-            for (let i in childs) {
-                try {
-                    childs[i].style.backgroundColor = '#fff'
-                } catch (e) { }
+            if (!nodes || nodes.length === 0) return
+            const node = nodes[0]
+            // 树/列表选中态交给数据驱动, 不再直接改 DOM 节点样式
+            if (this.keysList.indexOf(node.title) > -1) {
+                this.activeKeyIndex = this.keysList.indexOf(node.title)
             }
-            this.$refs[node.title].at(0).$el.style.backgroundColor = '#f7f7f7'
             if (node.action !== 'get_value') return
             this.currentLoadingKey = node.title
             if (this.isQtWebView()) {
                 this.currentConnectionId = node.redis_id
                 this.currentConnection = node.index
             }
+            this.currentConnectionId = node.redis_id
+            this.currentDbIndex = node.index
             if (!this.tabs[this.getTabsKey()]) {
-                this.tabs[this.getTabsKey()] = { keys: {} }
+                this.$set(this.tabs, this.getTabsKey(), { keys: {} })
             }
             this.pubsubModal = false
             this.infoModal = false
-            let key = node.title // (node.group ? node.group + ':' : '') +
-            let flag = !this.tabs[this.getTabsKey()].keys || !Object.keys(this.tabs[this.getTabsKey()].keys).includes(key)
+            const key = node.title
+            const tabKeys = this.tabs[this.getTabsKey()].keys
+            let flag = !Object.keys(tabKeys).includes(key)
             if (this.isQtWebView()) {
-                flag = this.currentKey !== key
+                flag = this.currentKey !== key || !tabKeys[key]
             }
             if (flag) {
                 if (node.prefix) {
@@ -1120,32 +1176,43 @@ export default {
                         this.$Message.error(res.msg)
                         return
                     } else if (res.status === 5001) {
-                        delete this.tabs[this.getTabsKey()].keys[key]
-                        this.tabs = Object.assign({}, this.tabs) // 绑定为动态变量,否则页面不会动态渲染
+                        this.deleteTabKey(key)
                         return
                     }
                     this.currentDbIndex = node.index
                     this.currentConnectionId = node.redis_id
                     if (typeof this.tabs[this.getTabsKey()] === 'undefined') {
-                        this.tabs[this.getTabsKey()] = { keys: {} }
+                        this.$set(this.tabs, this.getTabsKey(), { keys: {} })
                     }
-                    this.tabs[this.getTabsKey()].keys[key] = res.data
-                    this.tabs = Object.assign({}, this.tabs) // 绑定为动态变量,否则页面不会动态渲染
+                    this.$set(this.tabs[this.getTabsKey()].keys, key, res.data)
                 })
             }
             this.currentKey = key
             this.currentSelectRowData = {}
         },
-        formatItem(type, data, page) {
+        deleteTabKey(key) {
+            const tab = this.tabs[this.getTabsKey()]
+            if (!tab || !tab.keys) return
+            this.$delete(tab.keys, key)
+            if (this.currentKey === key) {
+                this.currentKey = Object.keys(tab.keys)[0] || ''
+            }
+        },
+        // 按分页切片展示表格数据, 解析结果做缓存, 避免每次重渲染都全量遍历
+        formatItem(type, data, page, key) {
+            if (!data) return []
             if (!page) page = 1
             const size = 50
             const offset = (page - 1) * size
-            let res = []
+            const cacheKey = key + '|' + type + '|' + page + '|' + (this.searchCacheFlag[key] || 0)
+            if (this.keyCache[cacheKey]) return this.keyCache[cacheKey]
+            const search = this.searchKey
             const strlen = 80
+            let res = []
             switch (type) {
                 case 'hash':
                     for (let i in data) {
-                        if ((this.searchKey && (i.indexOf(this.searchKey) > -1 || data[i].indexOf(this.searchKey) > -1)) || !this.searchKey) {
+                        if (!search || i.indexOf(search) > -1 || data[i].indexOf(search) > -1) {
                             res.push({
                                 key: i,
                                 value: data[i].length > strlen ? data[i].substr(0, strlen) + '...' : data[i],
@@ -1156,7 +1223,7 @@ export default {
                     break
                 case 'stream':
                     for (let i in data) {
-                        if ((this.searchKey && (i.indexOf(this.searchKey) > -1 || data[i].indexOf(this.searchKey) > -1)) || !this.searchKey) {
+                        if (!search || i.indexOf(search) > -1 || data[i].join(' ').indexOf(search) > -1) {
                             for (let datumKey in data[i]) {
                                 res.push({
                                     key: datumKey,
@@ -1169,7 +1236,7 @@ export default {
                     break
                 case 'zset':
                     for (let i in data) {
-                        if ((this.searchKey && (data[i]['score'].indexOf(this.searchKey) > -1 || data[i]['value'].indexOf(this.searchKey) > -1)) || !this.searchKey) {
+                        if (!search || data[i]['score'].indexOf(search) > -1 || data[i]['value'].indexOf(search) > -1) {
                             res.push({
                                 key: data[i]['score'],
                                 value: data[i]['value'].length > strlen ? data[i]['value'].substr(0, strlen) : data[i]['value'],
@@ -1180,7 +1247,7 @@ export default {
                     break
                 default:
                     for (let i = 0; i < data.length; i++) {
-                        if (!this.searchKey || (this.searchKey && data[i].indexOf(this.searchKey) > -1)) {
+                        if (!search || data[i].indexOf(search) > -1) {
                             res.push({
                                 value: data[i].length > strlen ? data[i].substr(0, strlen) + '...' : data[i],
                                 fullValue: data[i]
@@ -1188,7 +1255,17 @@ export default {
                         }
                     }
             }
-            return res.slice(offset, offset + size)
+            res = res.slice(offset, offset + size)
+            this.$set(this.keyCache, cacheKey, res)
+            return res
+        },
+        onSearchChange(key) {
+            this.currentSelectRowData = {}
+            this.invalidateCache(key)
+        },
+        // 数据变化后递增版本号, 让该 key 的解析缓存自动失效
+        invalidateCache(key) {
+            this.$set(this.searchCacheFlag, key, (this.searchCacheFlag[key] || 0) + 1)
         },
         getColumns(type) {
             let cols = []
@@ -1493,17 +1570,6 @@ export default {
                 ])
             ])
         },
-        connectionServer() {
-            this.modal_loading = true
-            Api.connectionServer(this.formatItem, (res) => {
-                this.modal_loading = false
-                if (res.status !== 200) {
-                    this.$Message.error(res.msg)
-                } else {
-                    this.$Message.success(res.msg)
-                }
-            })
-        },
         connectionList() {
             this.modal_loading = true
             Api.connectionList((res) => {
@@ -1584,54 +1650,70 @@ export default {
         clickEvent(node) {
             if (!node) return
             this.currentDbNode = node
-            let item = node.node
+            const item = node.node
+            // 切换 DB 前先把选中态切过去, 否则响应回来时 getTabsKey 仍指向旧 DB
+            this.currentConnectionId = item.redis_id
+            this.currentDbIndex = item.db
+            this.keyCache = {}
+            this.activeKeyIndex = -1
+            this.keysList = []
+            this.loadKeysPage(item, '0')
+        },
+        // 按游标逐页拉取 key, 首次只取一页; 需要更多时由用户主动加载
+        loadKeysPage(item, cursor, append) {
+            this.keyLoading = true
             Api.connectionServer({
                 id: item.redis_id,
                 index: item.db,
                 action: item.action,
-                filter: this.keyFilter
+                filter: this.keyFilter,
+                cursor: cursor,
+                size: this.keyPageSize
             }, (res) => {
+                this.keyLoading = false
                 if (res.status !== 200) {
-                    // TODO 清理节点loading状态
+                    this.$Message.error(res.msg)
                     return
                 }
                 if (!this.tabs.hasOwnProperty(this.getTabsKey())) {
-                    this.tabs[this.getTabsKey()] = {
-                        keys: {}
+                    this.$set(this.tabs, this.getTabsKey(), { keys: {} })
+                }
+                const payload = res.data || {}
+                const grouped = payload.keys || {}
+                const keys = append ? this.keysList.slice() : []
+                for (let i in grouped) {
+                    for (let y = 0; y < grouped[i].length; y++) {
+                        keys.push(grouped[i][y])
                     }
                 }
-                this.keysList = []
-                let count = 0
-                for (let i in res.data) {
-                    count++
-                    for (let y = 0; y < res.data[i].length; y++) {
-                        this.keysList.push({
-                            title: res.data[i][y],
-                            index: item.db,
-                            selected: false,
-                            redis_id: item.redis_id,
-                            action: 'get_value'
-                        })
-                    }
-                }
-                this.currentTotalKeyNum = count
-                item.count = count
-                this.currentConnectionId = item.redis_id
-                for (let i in this.connectionTreeList) {
-                    if (this.currentConnectionId === this.connectionTreeList[i].data.id) {
-                        let reNode = this.connectionTreeList[i].children[this.currentDbIndex]
-                        if (reNode) {
-                            reNode.title = 'DB' + this.currentDbIndex + ' (' + reNode.count + ')'
-                        }
-                        break
-                    }
-                }
-                this.currentDbIndex = item.db
-                if (!item.title.includes('🔥')) {
-                    item.title += ' 🔥'
-                }
-                // item.title = 'DB' + item.db + ' (' + item.count + ') 🔴' // 重置key总数
+                this.keysList = keys
+                this.keyCursor = payload.cursor || '0'
+                this.currentTotalKeyNum = payload.count || keys.length
+                item.count = this.currentTotalKeyNum
+                this.updateDbNodeTitle(item)
             })
+        },
+        // 继续拉取下一页 key
+        loadMoreKeys() {
+            if (!this.currentDbNode || this.keyCursor === '0') return
+            this.loadKeysPage(this.currentDbNode.node, this.keyCursor, true)
+        },
+        onKeyFilterChange() {
+            // 本地已能过滤, 仅在清空过滤时重新拉一次全量
+            if (this.keyFilter === '') this.reloadKeys()
+        },
+        reloadKeys() {
+            if (!this.currentDbNode) return
+            const item = this.currentDbNode.node
+            this.keyCache = {}
+            this.activeKeyIndex = -1
+            this.keysList = []
+            this.loadKeysPage(item, '0')
+        },
+        updateDbNodeTitle(item) {
+            if (item && !item.title.includes('🔥')) {
+                item.title += ' 🔥'
+            }
         },
         loadData(item, callback) {
             switch (item.action) {
@@ -1700,8 +1782,12 @@ export default {
                                                                             this.$Message.error(res.msg)
                                                                         } else {
                                                                             this.clearAll(data)
-                                                                            this.tabs[this.getTabsKey()]['keys'] = {}
-                                                                            // todo DB节点的key统计数 需要方法!!!
+                                                                            this.currentConnectionId = data.redis_id
+                                                                            this.currentDbIndex = data.db
+                                                                            this.clearCurrentTabs()
+                                                                            // 同步 DB 节点的 key 统计数
+                                                                            data.count = 0
+                                                                            data.title = 'DB' + data.db + ' (0)'
                                                                         }
                                                                     })
                                                                 }
@@ -1733,10 +1819,9 @@ export default {
                         this.currentDbIndex = item.db
                         this.currentConnectionId = item.redis_id
                         if (!this.tabs.hasOwnProperty(this.getTabsKey())) {
-                            this.tabs[this.getTabsKey()] = {
-                                keys: {}
-                            }
+                            this.$set(this.tabs, this.getTabsKey(), { keys: {} })
                         }
+                        this.updateDbNodeTitle(item)
                         let data = []
                         // res.data = Array.from(new Set(res.data))
                         for (let i in res.data) {
@@ -1779,6 +1864,10 @@ export default {
                     display: 'inline-block',
                     width: '100%',
                     position: 'relative'
+                },
+                on: {
+                    mouseenter: () => { this.hoverKey = data.title },
+                    mouseleave: () => { if (this.hoverKey === data.title) this.hoverKey = '' }
                 }
             }, [
                 h('span', [
@@ -1791,8 +1880,9 @@ export default {
                         }
                     }), // 图标
                     h('span', {
+                        // 用文本节点渲染, 避免 innerHTML 触发额外的 HTML 解析
                         domProps: {
-                            innerHTML: this.smllKey(data.title)
+                            textContent: this.smllKey(data.title)
                         },
                         on: {
                             click: () => {
@@ -1811,7 +1901,12 @@ export default {
                         marginRight: '32px',
                         position: 'absolute',
                         zIndex: 30,
-                        right: 0
+                        right: 0,
+                        visibility: this.hoverKey === data.title ? 'visible' : 'hidden'
+                    },
+                    on: {
+                        mouseenter: () => { this.hoverKey = data.title },
+                        mouseleave: () => { if (this.hoverKey === data.title) this.hoverKey = '' }
                     }
                 }, [
                     h('Button', {
@@ -1836,28 +1931,25 @@ export default {
         }
     },
     watch: {
-        keyPage(newVal) {
-            this.clickEvent(this.currentDbNode)
+        // 切换连接/DB 时重置左侧 key 列表与选中态, 避免残留上一个库的数据
+        getTabsKey(newVal, oldVal) {
+            if (newVal !== oldVal) {
+                this.activeKeyIndex = -1
+                this.currentKey = ''
+            }
         },
-        currentConnectionId(newVal) {
-            if (typeof this.$refs['infoTabs'] !== 'undefined') {
+        currentConnectionId() {
+            if (this.$refs.infoTabs) {
                 this.$nextTick(() => {
                     if (this.$refs.infoTabs) {
                         this.$refs.infoTabs.$forceUpdate()
                     }
                 })
             }
-
-            const qs = window.document.querySelector('#terminal .content');
-            if (qs) {
-                window.document.querySelector('#terminal .content').innerHTML = ''
-            }
+            this.clearTerminal()
         },
-        currentDbIndex: (newVal) => {
-            const qs = window.document.querySelector('#terminal .content');
-            if (qs) {
-                window.document.querySelector('#terminal .content').innerHTML = ''
-            }
+        currentDbIndex() {
+            this.clearTerminal()
         }
     }
 }
@@ -1923,6 +2015,20 @@ export default {
 .key-list .ivu-list-small .ivu-list-item-action>li {
     font-size: 12px;
     font-weight: normal;
+}
+
+.key-more {
+    height: 26px;
+    line-height: 26px;
+    text-align: center;
+    font-size: 12px;
+    color: #2d8cf0;
+    cursor: pointer;
+    border-top: 1px solid #eee;
+}
+
+.key-more:hover {
+    background: #f7f7f7;
 }
 
 .key-list .ivu-input {

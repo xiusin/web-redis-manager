@@ -465,20 +465,21 @@ func RedisManagerConnectionServer(data RequestData) string {
 			return JSON(ResponseData{5001, FailedMsg, nil})
 		}
 		ttl, _ := redis.Int64(client.Do("TTL", key))
+		// size 需与前端分页大小一致, 否则前端只能翻到第一页
 		size := 1000
 		switch typeStr {
 		case "list": // 读取总长度
 			llen, _ := redis.Int64(client.Do("LLEN", key))
 			val, err := redis.Strings(client.Do("LRANGE", key, 0, size))
 			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": val, "ttl": ttl, "count": llen, "size": 50, "current": 1}})
+			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": val, "ttl": ttl, "count": llen, "size": size, "current": 1}})
 		case "set":
 			llen, _ := redis.Int64(client.Do("SCARD", key))
 			repl, err := client.Do("SSCAN", key, 0, "COUNT", size)
 			ThrowIf(err)
 			keys, err := redis.Strings(repl.([]interface{})[1], nil)
 			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": 50, "current": 1}})
+			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": size, "current": 1}})
 		case "stream":
 			llen, _ := redis.Int64(client.Do("XLEN", key))
 			val, err := client.Do("XRANGE", key, "-", "+", "COUNT", size)
@@ -496,7 +497,7 @@ func RedisManagerConnectionServer(data RequestData) string {
 				}
 				retData = append(retData, item)
 			}
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": 50, "current": 1}})
+			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": size, "current": 1}})
 		case "zset":
 			llen, _ := redis.Int64(client.Do("ZCARD", key))
 			repl, err := client.Do("ZSCAN", key, 0, "COUNT", size)
@@ -510,7 +511,7 @@ func RedisManagerConnectionServer(data RequestData) string {
 					retData = append(retData, map[string]string{"value": values[i-1], "score": v})
 				}
 			}
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": 50, "current": 1}})
+			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": size, "current": 1}})
 		case "string":
 			val, err := redis.String(client.Do("GET", key))
 			ThrowIf(err)
@@ -521,7 +522,7 @@ func RedisManagerConnectionServer(data RequestData) string {
 			ThrowIf(err)
 			keys, err := redis.StringMap(repl.([]interface{})[1], nil)
 			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": 50, "current": 1}})
+			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": size, "current": 1}})
 		}
 	case "dblist":
 		var dbs []int
@@ -536,19 +537,36 @@ func RedisManagerConnectionServer(data RequestData) string {
 	case "select_db":
 		index := getFromInterfaceOrFloat64ToInt(data["index"])
 		_, _ = client.Do("SELECT", index) //选择数据库
-		var nextCur = "0"
+		// 支持游标分页: 前端传 cursor 与 size 逐页拉取, 避免一次把几十万 key 怼给浏览器
+		cursor := "0"
+		if v, ok := data["cursor"].(string); ok && v != "" {
+			cursor = v
+		}
+		size := 3000
+		if v, ok := data["size"]; ok {
+			switch n := v.(type) {
+			case float64:
+				if int(n) > 0 {
+					size = int(n)
+				}
+			case string:
+				if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
+					size = parsed
+				}
+			}
+		}
 		var resKeys = map[string][]string{}
 
-		filter := data["filter"].(string)
-		if filter == "" {
-			filter = "*"
+		filter := "*"
+		if v, ok := data["filter"].(string); ok && v != "" {
+			filter = v
 		}
 
-		repl, err := client.Do("SCAN", nextCur, "MATCH", filter, "COUNT", 3000)
+		repl, err := client.Do("SCAN", cursor, "MATCH", filter, "COUNT", size)
 		if err != nil {
 			return JSON(ResponseData{FailedCode, err.Error(), nil})
 		}
-		nextCur = string(repl.([]interface{})[0].([]byte))
+		nextCur := string(repl.([]interface{})[0].([]byte))
 		keys, err := redis.Strings(repl.([]interface{})[1], nil)
 		if err != nil {
 			return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
@@ -557,7 +575,10 @@ func RedisManagerConnectionServer(data RequestData) string {
 			resKeys[v] = append(resKeys[v], v)
 		}
 
-		return JSON(ResponseData{SuccessCode, "读取所有key成功:" + string(nextCur), resKeys})
+		total, _ := redis.Int(client.Do("DBSIZE"))
+		return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{
+			"keys": resKeys, "cursor": nextCur, "size": size, "count": total,
+		}})
 	}
 	return JSON(ResponseData{FailedCode, "错误,无法解析到动作:" + action, nil})
 }
