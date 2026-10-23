@@ -10,6 +10,7 @@ import iView from 'iview'
 import App from './App'
 // 导入 系统路由
 import routers from './routers'
+// 设计令牌需先于 iView 样式注入, 保证变量可被覆盖
 import './RedisManager/rdm.less'
 import 'iview/dist/styles/iview.css'
 // import i18n from './i18n/i18n'

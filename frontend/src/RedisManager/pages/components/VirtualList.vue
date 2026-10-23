@@ -2,12 +2,15 @@
     <div ref="viewport" class="virt-list" :style="{ height: height }" @scroll="onScroll">
         <div class="virt-list-phantom" :style="{ height: totalHeight + 'px' }"></div>
         <div class="virt-list-content" :style="{ transform: 'translateY(' + offset + 'px)' }">
-            <div v-for="item in visibleItems" :key="item.index" class="virt-list-item" :style="{ height: itemSize + 'px' }"
-                :class="{ active: item.index === activeIndex }" @click="onSelect(item.index, item.data)">
-                <div class="virt-list-title">{{ item.data }}</div>
-                <Icon v-if="removable" class="virt-list-remove" type="ios-trash-outline" @click.native.stop="onRemove(item.data)" />
+            <div v-for="item in visibleItems" :key="item.index" class="virt-list-item"
+                :style="{ height: itemSize + 'px' }" :class="{ active: item.index === activeIndex }"
+                @click="onSelect(item.index, item.data)">
+                <span class="virt-list-title" :title="item.data">{{ item.data }}</span>
+                <Icon v-if="removable" class="virt-list-remove" type="md-trash"
+                    @click.native.stop="onRemove(item.data)" />
             </div>
         </div>
+        <div class="virt-list-empty" v-if="items.length === 0">没有匹配的 key<br />换个过滤条件试试</div>
     </div>
 </template>
 
@@ -107,12 +110,15 @@ export default {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less" rel="stylesheet/less">
+@import '../../theme.less';
+
 .virt-list {
     position: relative;
     overflow-y: auto;
     overflow-x: hidden;
     will-change: transform;
+    padding: 4px 6px;
 }
 
 .virt-list-phantom {
@@ -125,9 +131,9 @@ export default {
 
 .virt-list-content {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
+    left: 6px;
+    right: 6px;
+    top: 4px;
 }
 
 .virt-list-item {
@@ -136,14 +142,23 @@ export default {
     justify-content: space-between;
     padding: 0 8px;
     box-sizing: border-box;
+    border-radius: @radius-sm;
+    font-family: @font-mono;
     font-size: 12px;
-    color: #515a6e;
+    color: @ink-600;
     cursor: pointer;
-}
+    transition: background-color 0.12s ease, color 0.12s ease;
 
-.virt-list-item:hover,
-.virt-list-item.active {
-    background: #f7f7f7;
+    &:hover {
+        background: @ink-50;
+        color: @ink-900;
+    }
+
+    &.active {
+        background: @brand-soft;
+        color: @brand;
+        font-weight: 500;
+    }
 }
 
 .virt-list-title {
@@ -155,10 +170,27 @@ export default {
 
 .virt-list-remove {
     visibility: hidden;
-    color: #ed4014;
+    flex: 0 0 auto;
+    margin-left: 6px;
+    color: @ink-300;
+    font-size: 13px;
+    transition: color 0.12s ease;
+
+    &:hover {
+        color: @danger;
+    }
 }
 
 .virt-list-item:hover .virt-list-remove {
     visibility: visible;
+}
+
+.virt-list-empty {
+    padding: 28px 12px;
+    text-align: center;
+    color: @ink-300;
+    font-family: @font-sans;
+    font-size: 12px;
+    line-height: 1.9;
 }
 </style>
