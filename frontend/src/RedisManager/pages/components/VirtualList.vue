@@ -5,6 +5,7 @@
             <div v-for="item in visibleItems" :key="item.index" class="virt-list-item"
                 :style="{ height: itemSize + 'px' }" :class="{ active: item.index === activeIndex }"
                 @click="onSelect(item.index, item.data)">
+                <span class="virt-list-kind" :style="{ background: hueOf(item.data) }"></span>
                 <span class="virt-list-title" :title="item.data">{{ item.data }}</span>
                 <Icon v-if="removable" class="virt-list-remove" type="md-trash"
                     @click.native.stop="onRemove(item.data)" />
@@ -100,6 +101,13 @@ export default {
         onScroll(e) {
             this.scrollTop = e.target.scrollTop
         },
+        // 由 key 的命名前缀算一个稳定色相: 长列表靠颜色分区, 比逐条读名字快
+        hueOf(key) {
+            const head = String(key || '').split(/[:._-]/)[0].toLowerCase()
+            let h = 0
+            for (let i = 0; i < head.length; i++) h = (h * 31 + head.charCodeAt(i)) % 360
+            return 'hsl(' + h + ', 58%, 58%)'
+        },
         onSelect(index, data) {
             this.$emit('on-select', index, data)
         },
@@ -118,7 +126,7 @@ export default {
     overflow-y: auto;
     overflow-x: hidden;
     will-change: transform;
-    padding: 4px 6px;
+    padding: 4px 0;
 }
 
 .virt-list-phantom {
@@ -136,61 +144,94 @@ export default {
     top: 4px;
 }
 
+// 行: 无分隔线, 靠 hover / 选中底色和左侧指示条区分, 长列表才不吵
 .virt-list-item {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 8px;
+    gap: 8px;
+    padding: 0 8px 0 9px;
     box-sizing: border-box;
     border-radius: @radius-sm;
     font-family: @font-mono;
     font-size: 12px;
     color: @ink-600;
     cursor: pointer;
+    user-select: none;
     transition: background-color 0.12s ease, color 0.12s ease;
 
     &:hover {
         background: @ink-50;
         color: @ink-900;
+
+        .virt-list-remove {
+            opacity: 1;
+        }
     }
 
     &.active {
         background: @brand-soft;
-        color: @brand;
-        font-weight: 500;
+        color: @brand-active;
+        font-weight: 600;
+
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 6px;
+            bottom: 6px;
+            width: 2px;
+            border-radius: 0 2px 2px 0;
+            background: @brand;
+        }
+
+        .virt-list-kind {
+            opacity: 1;
+        }
     }
 }
 
 .virt-list-title {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    letter-spacing: -0.01em;
+}
+
+// 命名空间色点: 弱存在感, 只在扫视时起作用
+.virt-list-kind {
+    flex: 0 0 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    opacity: 0.5;
+    transition: opacity 0.12s ease;
+}
+
+.virt-list-item:hover .virt-list-kind {
+    opacity: 0.85;
 }
 
 .virt-list-remove {
-    visibility: hidden;
     flex: 0 0 auto;
-    margin-left: 6px;
+    opacity: 0;
     color: @ink-300;
     font-size: 13px;
-    transition: color 0.12s ease;
+    transition: opacity 0.12s ease, color 0.12s ease;
 
     &:hover {
         color: @danger;
     }
 }
 
-.virt-list-item:hover .virt-list-remove {
-    visibility: visible;
-}
-
 .virt-list-empty {
-    padding: 28px 12px;
+    padding: 40px 16px;
     text-align: center;
     color: @ink-300;
     font-family: @font-sans;
     font-size: 12px;
-    line-height: 1.9;
+    line-height: 1.8;
 }
 </style>

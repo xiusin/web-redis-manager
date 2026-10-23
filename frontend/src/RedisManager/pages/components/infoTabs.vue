@@ -109,6 +109,13 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+                min-height: 24px;
+
+                // 数据未就绪时不要显示成"坏了", 用占位骨架代替
+                &.is-pending {
+                    color: @ink-200;
+                    font-weight: 500;
+                }
             }
         }
     }
@@ -238,27 +245,27 @@
                     <div class="rdm-metrics">
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-pricetag" /> Version</div>
-                            <div class="metric-value">{{ info.version }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.version }">{{ info.version || '—' }}</div>
                         </div>
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-cube" /> Memory</div>
-                            <div class="metric-value">{{ info.memory }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.memory }">{{ info.memory || '—' }}</div>
                         </div>
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-people" /> Clients</div>
-                            <div class="metric-value">{{ info.clientNum }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.clientNum }">{{ info.clientNum || '—' }}</div>
                         </div>
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-key" /> Keys</div>
-                            <div class="metric-value">{{ info.keyNum }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.keyNum }">{{ info.keyNum || '—' }}</div>
                         </div>
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-speedometer" /> CPU Rate</div>
-                            <div class="metric-value">{{ info.cpuRate }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.cpuRate }">{{ info.cpuRate || '—' }}</div>
                         </div>
                         <div class="metric">
                             <div class="metric-label"><Icon type="md-trending-up" /> Hit Ratio</div>
-                            <div class="metric-value">{{ info.ratio }}</div>
+                            <div class="metric-value" :class="{ 'is-pending': !info.ratio }">{{ info.ratio || '—' }}</div>
                         </div>
                     </div>
                     <server-info :serverInfo="serverInfo" />
