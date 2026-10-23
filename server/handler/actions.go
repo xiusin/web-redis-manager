@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"net"
 	"os"
 	"reflect"
 	"regexp"
@@ -21,7 +22,10 @@ import (
 	"github.com/gomodule/redigo/redis"
 )
 
-var pubSubs = map[string]bool{}
+var (
+	pubSubs   = map[string]bool{}
+	pubSubsMu sync.Mutex
+)
 var cliClients = cliConns{conns: map[string]redis.Conn{}}
 
 type slowLog struct {
@@ -73,27 +77,53 @@ func RedisManagerGetInfo(data RequestData) string {
 }
 
 func RedisManagerConnectionTest(data RequestData) string {
-	var config connection
-	config.Ip = data["ip"].(string)
-	config.Username = data["username"].(string)
-	config.Port = data["port"].(string)
-	config.Auth = data["auth"].(string)
+	config := connection{
+		Ip:       str(data["ip"]),
+		Port:     str(data["port"]),
+		Username: str(data["username"]),
+		Auth:     str(data["auth"]),
+	}
+	return JSON(ResponseData{SuccessCode, probeConnection(config), nil})
+}
 
-	client, err := redis.Dial("tcp", fmt.Sprintf("%s:%s", config.Ip, config.Port))
-	ThrowIf(err)
+// probeConnection 真正握一次手: 连不上/密码错/只读从库等情况在保存前就告诉用户,
+// 而不是存下一条永远连不上的配置, 之后每次展开都失败
+func probeConnection(config connection) string {
+	addr := net.JoinHostPort(config.Ip, config.Port)
+	client, err := redis.Dial("tcp", addr,
+		redis.DialConnectTimeout(5*time.Second),
+		redis.DialReadTimeout(5*time.Second),
+		redis.DialWriteTimeout(5*time.Second))
+	ThrowIf(err, "无法连接到 "+addr+": "+errText(err))
 	defer client.Close()
+
+	// 先看服务端要不要密码: 配了密码但没传 → 直接提示; 没配密码却传了 → 也不必 AUTH
+	needAuth := false
+	if reply, err := redis.Strings(client.Do("CONFIG", "GET", "requirepass")); err == nil && len(reply) > 1 {
+		needAuth = reply[1] != ""
+	} else if err != nil {
+		// 部分托管 Redis 禁用了 CONFIG, 退回 NOAUTH 探测
+		_, pingErr := client.Do("PING")
+		needAuth = pingErr != nil && strings.Contains(strings.ToLower(pingErr.Error()), "noauth")
+	}
+	if config.Auth == "" && needAuth {
+		ThrowIf(true, "该 Redis 需要密码认证, 请填写密码")
+	}
 	if config.Auth != "" {
+		var err error
 		if config.Username != "" {
 			_, err = client.Do("AUTH", config.Username, config.Auth)
 		} else {
 			_, err = client.Do("AUTH", config.Auth)
 		}
-		ThrowIf(err)
+		if err != nil {
+			ThrowIf(true, "密码认证失败: "+errText(err))
+		}
 	}
 
 	_, err = client.Do("PING")
-	ThrowIf(err)
-	return JSON(ResponseData{SuccessCode, "连接成功", nil})
+	ThrowIf(err, "连接不可用: "+errText(err))
+	return "连接成功"
 }
 
 func RedisManagerConfigSave(data RequestData) string {
@@ -108,6 +138,10 @@ func RedisManagerConfigSave(data RequestData) string {
 	config.ID = int64(totalConnection)
 	ThrowIf(config.Title == "", "名称不能为空")
 
+	// 保存前先握一次手: 密码错/端口不通的配置不应该被存下来。
+	// 这一步要放在判重之前 —— 否则用户改了密码再保存, 只会看到"已存在相同连接",
+	// 完全不知道真正的原因是密码错了。
+	probeConnection(config)
 	for _, conn := range connectionList {
 		if conn.Ip == config.Ip && conn.Port == config.Port {
 			return JSON(ResponseData{FailedCode, "已经存在相同的连接, 名称为: " + conn.Title, nil})
@@ -125,6 +159,24 @@ func RedisManagerConnectionList(_ RequestData) string {
 		conns = append(conns, ConnectionListItem{ID: conn.ID, Title: conn.Title})
 	}
 	return JSON(ResponseData{SuccessCode, "获取列表成功", conns})
+}
+
+// str 安全取字符串参数: 前端偶尔会漏传字段, 直接断言会 panic
+func str(v interface{}) string {
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(fmt.Sprintf("%v", v))
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return strings.TrimSpace(err.Error())
 }
 
 func getFromInterfaceOrFloat64ToInt(id interface{}) int {
@@ -174,53 +226,90 @@ func RedisPubSub(data RequestData) string {
 	} else {
 		ws = nil
 	}
+	cfg, err := GetServerCfg(data)
+	ThrowIf(err)
 	client, _ := getRedisClient(data, false, false)
+	defer client.Close()
 	id := getFromInterfaceOrFloat64ToInt(data["id"])
 	channels, err := redis.Strings(client.Do("PUBSUB", "channels"))
 	ThrowIf(err)
-	ok := pubSubs[fmt.Sprintf("%s%d", channelPrefix, id)]
 
 	// 检查订阅所有通道
-	if (ws != nil) && !ok {
-		pubSubs[fmt.Sprintf("%s%d", channelPrefix, id)] = true
-		go func() {
-			defer func(id int) {
-				pubSubs[fmt.Sprintf("%s%d", channelPrefix, id)] = false
-			}(id)
-			pubsub := redis.PubSubConn{Conn: client}
-			if err := pubsub.PSubscribe("*"); err != nil {
-				logger.Warning(err)
-				return
-			}
-			for {
-				message, err := client.Receive()
-				if err == nil {
+	if ws != nil {
+		key := fmt.Sprintf("%s%d", channelPrefix, id)
+		// 每条 websocket 都订阅自己的一份, 用连接地址区分不同的订阅者。
+		// 不能按连接 id 做全局去重: 旧 socket 关闭后订阅协程要等下次写入失败才退出,
+		// 这段窗口内新 socket 会被告知"已订阅", 结果一条消息都收不到。
+		subKey := key + "@" + ws.RemoteAddr().String()
+		pubSubsMu.Lock()
+		_, subscribed := pubSubs[subKey]
+		pubSubs[subKey] = true
+		pubSubsMu.Unlock()
+
+		if !subscribed {
+			go func() {
+				// 退出时清掉标记, 否则这条 websocket 关掉后重新连上永远订阅不了:
+				// 标记还在, 就再也不会进入这个分支
+				defer func() {
+					pubSubsMu.Lock()
+					delete(pubSubs, subKey)
+					pubSubsMu.Unlock()
+					if err := recover(); err != nil {
+						logger.Warningf("pubsub goroutine exit: %v", err)
+					}
+				}()
+				// 订阅用自己的连接: 传进来的 client 会被 handler 稍后 Close,
+				// 复用同一条连接会让订阅协程随时读到 "use of closed connection"
+				subConn, err := redis.Dial("tcp", fmt.Sprintf("%s:%s", cfg.Ip, cfg.Port),
+					redis.DialConnectTimeout(5*time.Second))
+				if err != nil {
+					logger.Warning("pubsub dial failed: ", err)
+					return
+				}
+				defer subConn.Close()
+				if cfg.Auth != "" {
+					if cfg.Username != "" {
+						_, _ = subConn.Do("AUTH", cfg.Username, cfg.Auth)
+					} else {
+						_, _ = subConn.Do("AUTH", cfg.Auth)
+					}
+				}
+				pubsub := redis.PubSubConn{Conn: subConn}
+				if err := pubsub.PSubscribe("*"); err != nil {
+					logger.Warning("psubscribe failed: ", err)
+					return
+				}
+				for {
+					// 必须走 PubSubConn.Receive: 它会把原始帧解析成 redis.Message/redis.Subscription。
+					// 直接用 Conn.Receive 拿到的是 []interface{}, 类型断言永远不成立, 消息被静默丢弃。
+					message := pubsub.Receive()
 					switch v := message.(type) {
-					case redis.Message: //单个订阅subscribe
+					case redis.Message:
 						retData := map[string]string{
 							"data":    string(v.Data),
 							"id":      strconv.Itoa(id),
 							"channel": v.Channel,
 							"time":    time.Now().In(loc).Format("15:04:05"),
 						}
-						if ws != nil {
-							resultValue, _ := json.Marshal(&retData)
-							if err := ws.WriteMessage(websocket.TextMessage, resultValue); err != nil {
-								logger.Warning(err)
-								return
-							}
+						resultValue, _ := json.Marshal(&retData)
+						_ = ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
+						if wErr := ws.WriteMessage(websocket.TextMessage, resultValue); wErr != nil {
+							// 对端已断开: 退出, 由前端重连后重新订阅
+							logger.Warningf("pubsub write to ws failed, stop: %v", wErr)
+							_ = ws.Close()
+							return
 						}
+					case redis.Subscription:
+						// 订阅/退订确认帧, 忽略
 					case error:
-						logger.Warning(v)
+						if v != io.EOF {
+							logger.Warning("pubsub server error: ", v)
+						}
 						return
-					default:
 					}
-				} else if err != io.EOF {
-					logger.Warning(err)
 				}
-
-			}
-		}()
+			}()
+		}
 	}
 
 	// 获取所有通道列表, 如果通道还没订阅那么就开启订阅协程
@@ -419,24 +508,36 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 	if pool, ok = redisPools[config.ID]; !ok {
 		pool = &redis.Pool{
 			Dial: func() (conn redis.Conn, err error) {
-				conn, err = redis.Dial("tcp", config.Ip+":"+config.Port)
-				ThrowIf(err)
+				// 建连失败必须返回 error: 用 ThrowIf 抛 panic 会被池子当成"建连成功但连接为空",
+				// 后续每次取连接都拿到坏连接, 节点就一直卡在 loading
+				conn, err = redis.Dial("tcp", config.Ip+":"+config.Port,
+					redis.DialConnectTimeout(5*time.Second),
+					redis.DialReadTimeout(30*time.Second),
+					redis.DialWriteTimeout(30*time.Second))
+				if err != nil {
+					return nil, err
+				}
 				if config.Auth != "" {
 					if config.Username != "" {
 						_, err = conn.Do("AUTH", config.Username, config.Auth)
 					} else {
 						_, err = conn.Do("AUTH", config.Auth)
 					}
-					ThrowIf(err)
+					if err != nil {
+						_ = conn.Close()
+						return nil, err
+					}
 				}
-				conn.Do("CLIENT", "SETNAME", fmt.Sprintf("RDM:(%d):CLIENT(%d)", config.ID, rand.Intn(19999)))
+				_, _ = conn.Do("CLIENT", "SETNAME", fmt.Sprintf("RDM:(%d):CLIENT(%d)", config.ID, rand.Intn(19999)))
 				return conn, nil
 			},
 			TestOnBorrow: func(c redis.Conn, t time.Time) error {
-				if time.Since(t) >= 3*time.Minute {
-					c.Do("PING")
+				if time.Since(t) < 3*time.Minute {
+					return nil
 				}
-				return nil
+				// 空闲太久的连接可能已被服务端踢掉, PING 不通时返回 error 让池子丢弃它
+				_, err := c.Do("PING")
+				return err
 			},
 			MaxIdle: 3, MaxActive: 0, IdleTimeout: time.Minute * 10, Wait: true,
 		}
@@ -679,16 +780,25 @@ func RedisManagerConnectionServer(data RequestData) string {
 		}
 		var dbs []int
 		for i := 0; i < dbCount; i++ {
+			// SELECT 失败说明连接已经不可用, 必须返回错误:
+			// 之前直接 break 后返回 200 + 空列表, 前端会当成"连上了但一个库都没有"
 			if _, err := client.Do("SELECT", i); err != nil {
-				break
+				return JSON(ResponseData{FailedCode, "连接已断开: " + errText(err), nil})
 			}
-			total, _ := redis.Int(client.Do("DBSIZE"))
+			total, err := redis.Int(client.Do("DBSIZE"))
+			if err != nil {
+				return JSON(ResponseData{FailedCode, "读取数据库大小失败: " + errText(err), nil})
+			}
 			dbs = append(dbs, total)
 		}
+		// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
+		_, _ = client.Do("SELECT", 0)
 		return JSON(ResponseData{SuccessCode, "连接数据库成功", dbs})
 	case "select_db":
 		index := getFromInterfaceOrFloat64ToInt(data["index"])
-		_, _ = client.Do("SELECT", index) //选择数据库
+		if _, err := client.Do("SELECT", index); err != nil { //选择数据库
+			return JSON(ResponseData{FailedCode, "切换数据库失败: " + errText(err), nil})
+		}
 		// 支持游标分页: 前端传 cursor 与 size 逐页拉取, 避免一次把几十万 key 怼给浏览器
 		cursor := "0"
 		if v, ok := data["cursor"].(string); ok && v != "" {

@@ -2036,7 +2036,11 @@ export default {
             currentDbNode: null, // 当前打开的DB节点
             screenWidth: 0,
             screenHeight: 0,
-            moveKey: { db: -1, modal: false, key: '' }
+            moveKey: { db: -1, modal: false, key: '' },
+            pubsubReconnectTimer: null, // websocket 重连定时器
+            keyLoadSeq: 0, // key 列表请求序号, 用于丢弃过期响应
+            pubsubRetry: 0,
+            pubsubSubscribedId: '' // 已在 websocket 上订阅的连接 id
         }
     },
     computed: {
@@ -2235,20 +2239,7 @@ export default {
         channelWs() {
             let that = this
             if (!window.require) {
-                window.$websocket.onmessage = (event) => {
-                    let data = JSON.parse(event.data)
-                    let message = data
-                    let channel = this.customChannel !== '' ? this.customChannel : this.selectedChannel
-                    this.channelMsg = ''
-                    this.loadPubSubChannels()
-                    this.$Message.destroy()
-                    this.$Message.success('发送到channel:' + channel + '的消息成功')
-                    if (!that.chanMegs.hasOwnProperty(message.id + '')) {
-                        that.chanMegs[message.id + ''] = []
-                    }
-                    that.chanMegs[message.id + ''].unshift('[ ' + message.time + ' ]  收到频道(' + message.channel + ') 的消息:  ' + message.data)
-                    that.chanMegs = Object.assign({}, that.chanMegs)
-                }
+                this.bindPubSubSocket()
             } else {
                 window.astilectron.onMessage((message) => {
                     if (!that.chanMegs.hasOwnProperty(message.id + '')) {
@@ -2258,6 +2249,71 @@ export default {
                     that.chanMegs = Object.assign({}, that.chanMegs)
                 })
             }
+        },
+        // 订阅用的 websocket: 断线后自动重连, 并把当前连接重新订阅上
+        bindPubSubSocket() {
+            const ws = window.$websocket
+            if (!ws) return
+            ws.onmessage = (event) => {
+                let data
+                try {
+                    data = JSON.parse(event.data)
+                } catch (e) {
+                    return
+                }
+                const message = data
+                const channel = this.customChannel !== '' ? this.customChannel : this.selectedChannel
+                this.channelMsg = ''
+                this.loadPubSubChannels()
+                this.$Message.destroy()
+                this.$Message.success('发送到channel:' + channel + '的消息成功')
+                if (!this.chanMegs.hasOwnProperty(message.id + '')) {
+                    this.$set(this.chanMegs, message.id + '', [])
+                }
+                this.chanMegs[message.id + ''].unshift('[ ' + message.time + ' ]  收到频道(' + message.channel + ') 的消息:  ' + message.data)
+                this.chanMegs = Object.assign({}, this.chanMegs)
+            }
+            ws.onclose = () => {
+                // 服务重启/网络抖动时, 原生 WS 会就此变成半死状态: 后续 send 全部静默失败
+                this.schedulePubSubReconnect()
+            }
+            ws.onerror = () => {
+                // onerror 之后一定会有 onclose, 这里只确保不抛出到控制台
+            }
+        },
+        schedulePubSubReconnect() {
+            if (this.pubsubReconnectTimer) return
+            const delay = Math.min(1000 * Math.pow(2, this.pubsubRetry), 15000)
+            this.pubsubRetry++
+            this.pubsubReconnectTimer = window.setTimeout(() => {
+                this.pubsubReconnectTimer = null
+                this.reconnectPubSubSocket()
+            }, delay)
+        },
+        reconnectPubSubSocket() {
+            if (this.isQtWebView()) return
+            const domain = process.env.NODE_ENV === 'production' ? window.location.origin : process.env.API_DOMAIN
+            try {
+                window.$websocket = new WebSocket(domain.replace('http', 'ws') + '/redis/connection/pubsub')
+                window.$websocket.onopen = () => {
+                    this.pubsubRetry = 0
+                }
+            } catch (e) {
+                this.schedulePubSubReconnect()
+                return
+            }
+            window.$websocket.onopen = () => {
+                this.pubsubRetry = 0
+                // 重连后服务端的订阅状态已失效, 重新订阅当前连接
+                if (this.currentConnectionId !== '') this.resubscribePubSub()
+            }
+            this.bindPubSubSocket()
+        },
+        resubscribePubSub() {
+            // 重连后服务端订阅状态已丢, 清掉本地标记重新订阅
+            this.pubsubSubscribedId = ''
+            this.ensurePubSubSubscribed()
+            if (this.currentConnectionId !== '') this.loadPubSubChannels()
         },
         getPubSubTabKey() {
             return this.currentConnectionId + ''
@@ -2271,7 +2327,14 @@ export default {
             } else if (this.channelMsg !== '') {
                 let channel = this.customChannel !== '' ? this.customChannel : this.selectedChannel
                 if (!window.require) {
-                    window.$websocket.send(JSON.stringify({
+                    const ws = window.$websocket
+                    if (!ws || ws.readyState !== 1) {
+                        // socket 处于 CLOSING/CLOSED 时 send 会抛异常, 先重连再提示用户重发
+                        this.$Message.error('消息通道已断开, 正在重连, 请稍后重试')
+                        this.schedulePubSubReconnect()
+                        return
+                    }
+                    ws.send(JSON.stringify({
                         id: this.currentConnectionId,
                         channel: channel,
                         msg: this.channelMsg
@@ -2312,6 +2375,9 @@ export default {
             this.pubsubModal = false
         },
         loadPubSubChannels() {
+            // 这条请求走的是普通 POST, 服务端不会把它当成订阅者。
+            // 必须先在 websocket 上订阅, 否则频道里的消息永远到不了前端。
+            this.ensurePubSubSubscribed()
             Api.pubSub({
                 id: this.currentConnectionId
             }, (data) => {
@@ -2321,6 +2387,21 @@ export default {
                     this.$Message.error(data.msg)
                 }
             })
+        },
+        // 确保当前连接已在 websocket 侧建立订阅(PSubscribe *), 幂等
+        ensurePubSubSubscribed() {
+            if (this.isQtWebView()) return
+            if (this.currentConnectionId === '') return
+            const ws = window.$websocket
+            if (!ws) return
+            if (ws.readyState !== 1) {
+                // 连接还没就绪: 交给重连逻辑, 连上后会自动补订阅
+                this.schedulePubSubReconnect()
+                return
+            }
+            if (this.pubsubSubscribedId === this.currentConnectionId) return
+            this.pubsubSubscribedId = this.currentConnectionId
+            ws.send(JSON.stringify({ id: this.currentConnectionId }))
         },
         isEmptyObj(obj) {
             if (!obj) return true
@@ -3153,6 +3234,8 @@ export default {
         // 按游标逐页拉取 key, 首次只取一页; 需要更多时由用户主动加载
         loadKeysPage(item, cursor, append) {
             this.keyLoading = true
+            // 快速连点不同库时, 慢响应会盖掉新库的列表, 用序号丢弃过期结果
+            const seq = ++this.keyLoadSeq
             Api.connectionServer({
                 id: item.redis_id,
                 index: item.db,
@@ -3161,9 +3244,12 @@ export default {
                 cursor: cursor,
                 size: this.keyPageSize
             }, (res) => {
+                if (seq !== this.keyLoadSeq) return
                 this.keyLoading = false
-                if (res.status !== 200) {
-                    this.$Message.error(res.msg)
+                if (!res || res.status !== 200) {
+                    this.$Message.error((res && res.msg) || '读取 key 列表失败')
+                    item.count = typeof item.count === 'number' ? item.count : 0
+                    this.updateDbNodeTitle(item, item.count)
                     return
                 }
                 if (!this.tabs.hasOwnProperty(this.getTabsKey())) {
@@ -3209,13 +3295,23 @@ export default {
             item.count = total
             item.title = 'DB' + item.db + ' (' + total + ')'
         },
+        // 展开失败的统一收尾: iView 的 Tree 只有在 callback 里才收起 loading,
+        // 不回调就会永远转圈, 用户以为界面卡死
+        abortLoad(item, callback, msg) {
+            if (msg) this.$Message.error(msg)
+            item.expand = false
+            item.loading = false
+            callback([])
+        },
         loadData(item, callback) {
             switch (item.action) {
                 case 'dblist':
                     Api.connectionServer({ id: item.data.id, action: item.action }, (res) => {
-                        if (res.status !== 200) {
-                            this.$Message.error(res.msg)
+                        if (!res || res.status !== 200) {
+                            this.abortLoad(item, callback, (res && res.msg) || '连接失败, 请检查服务是否可用')
+                            return
                         } else {
+                            item.loading = false
                             this.currentConnectionId = item.data.id
                             this.currentConnection = item.data.title
                             let data = []
@@ -3304,10 +3400,11 @@ export default {
                         action: item.action,
                         filter: this.keyFilter
                     }, (res) => {
-                        if (res.status !== 200) {
-                            this.$Message.error(res.msg)
+                        if (!res || res.status !== 200) {
+                            this.abortLoad(item, callback, (res && res.msg) || '读取数据库失败')
                             return
                         }
+                        item.loading = false
                         this.currentDbIndex = item.db
                         this.currentConnectionId = item.redis_id
                         if (!this.tabs.hasOwnProperty(this.getTabsKey())) {
@@ -3391,6 +3488,16 @@ export default {
             ])
         }
     },
+    beforeDestroy() {
+        if (this.pubsubReconnectTimer) {
+            window.clearTimeout(this.pubsubReconnectTimer)
+            this.pubsubReconnectTimer = null
+        }
+        if (window.$websocket) {
+            // 组件销毁后不要再触发重连
+            window.$websocket.onclose = null
+        }
+    },
     watch: {
         // tab 切换后 CodeMirror 需要重新测量, 否则宽高还是隐藏时的旧值
         currentKey() {
@@ -3404,6 +3511,11 @@ export default {
             }
         },
         currentConnectionId() {
+            // 换了连接就要在新连接上重新订阅, 否则频道消息会串到上一个连接
+            if (this.pubsubSubscribedId !== this.currentConnectionId) {
+                this.pubsubSubscribedId = ''
+                if (this.currentConnectionId !== '') this.$nextTick(this.ensurePubSubSubscribed)
+            }
             if (this.$refs.infoTabs) {
                 this.$nextTick(() => {
                     if (this.$refs.infoTabs) {
