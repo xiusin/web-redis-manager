@@ -1,133 +1,191 @@
 <style lang="less" rel="stylesheet/less">
     @import '../theme.less';
 
-    // ---------------- 整体骨架 ----------------
+    // =====================================================
+    // 骨架: 顶栏 / 两栏面板 / 工作台 / 状态栏
+    // 空间感靠三层面的明度差 + 1px 描边建立, 不靠阴影
+    // =====================================================
     .rdm {
         display: flex;
         flex-direction: column;
         height: 100%;
         background: @app-bg;
+        color: @ink-700;
+        font-size: 13px;
     }
 
     // ---------------- 顶栏 ----------------
     .rdm-topbar {
+        position: relative;
         display: flex;
         align-items: center;
+        gap: 4px;
         height: @topbar-height;
         flex: 0 0 @topbar-height;
-        padding: 0 16px;
-        background: @ink-900;
+        padding: 0 12px 0 14px;
+        background: @chrome;
         color: #fff;
+        z-index: 20;
+
+        // 顶栏底部一条极细高光, 让深色面不显得糊
+        &::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.06);
+        }
 
         &__brand {
             display: flex;
             align-items: center;
-            gap: 10px;
-            min-width: 210px;
+            gap: 9px;
+            margin-right: 14px;
+            padding-right: 14px;
+            border-right: 1px solid rgba(255, 255, 255, 0.09);
+            user-select: none;
         }
 
         &__logo {
-            width: 26px;
-            height: 26px;
-            filter: drop-shadow(0 2px 6px rgba(198, 48, 43, 0.55));
+            width: 22px;
+            height: 22px;
+            filter: drop-shadow(0 1px 4px rgba(198, 48, 43, 0.45));
         }
 
         &__name {
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
-            letter-spacing: 0.2px;
+            letter-spacing: 0.01em;
+            color: #fff;
         }
 
         &__ver {
-            padding: 1px 6px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.12);
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 10px;
-            line-height: 16px;
+            padding: 0 5px;
+            border-radius: @radius-xs;
+            background: rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.55);
+            font-family: @font-mono;
+            font-size: 9px;
+            font-weight: 600;
+            line-height: 15px;
+            letter-spacing: 0.04em;
         }
 
         &__actions {
             display: flex;
             align-items: center;
-            gap: 8px;
-            margin-left: 8px;
+            gap: 2px;
         }
 
         &__spacer {
             flex: 1;
         }
 
+        // 当前连接上下文: 不是胶囊, 而是一段带标签的定位文本
         &__context {
             display: flex;
             align-items: center;
-            gap: 8px;
-            padding: 5px 12px;
-            border-radius: 20px;
-            background: rgba(255, 255, 255, 0.07);
-            color: rgba(255, 255, 255, 0.86);
+            gap: 7px;
+            min-width: 0;
+            padding: 0 10px;
+            height: 26px;
+            border-radius: @radius-sm;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.9);
             font-size: 12px;
-            max-width: 380px;
 
-            .ivu-icon {
-                color: #6fe3a8;
-                font-size: 13px;
+            .ctx-dot {
+                width: 6px;
+                height: 6px;
+                flex: 0 0 6px;
+                border-radius: 50%;
+                background: @success;
+                box-shadow: 0 0 0 3px fade(@success, 18%);
             }
 
             .ctx-name {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+                max-width: 220px;
+            }
+
+            .ctx-sep {
+                color: rgba(255, 255, 255, 0.2);
             }
 
             .ctx-db {
-                color: rgba(255, 255, 255, 0.5);
+                color: rgba(255, 255, 255, 0.62);
                 font-family: @font-mono;
                 font-size: 11px;
+                letter-spacing: 0.02em;
             }
         }
     }
 
+    // 顶栏按钮: 无边框幽灵态, 靠 hover 底色区分
     .rdm-ghost-btn {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 6px;
         height: 28px;
-        padding: 0 11px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        padding: 0 9px;
+        border: none;
         border-radius: @radius-sm;
-        background: rgba(255, 255, 255, 0.04);
-        color: rgba(255, 255, 255, 0.82);
+        background: transparent;
+        color: rgba(255, 255, 255, 0.72);
+        font-family: @font-sans;
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
-        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        transition: background-color 0.14s ease, color 0.14s ease;
 
         .ivu-icon {
-            font-size: 14px;
+            font-size: 15px;
+            color: rgba(255, 255, 255, 0.55);
+            transition: color 0.14s ease;
         }
 
         &:hover {
-            background: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.3);
+            background: @chrome-hover;
             color: #fff;
+
+            .ivu-icon {
+                color: #fff;
+            }
+        }
+
+        &:active {
+            background: rgba(255, 255, 255, 0.14);
         }
 
         &.is-primary {
             background: @brand;
-            border-color: @brand;
             color: #fff;
+
+            .ivu-icon {
+                color: #fff;
+            }
 
             &:hover {
                 background: @brand-hover;
-                border-color: @brand-hover;
             }
         }
 
-        &.is-accent {
-            background: rgba(47, 107, 255, 0.18);
-            border-color: rgba(84, 134, 255, 0.45);
-            color: #cddcff;
+        // 有内容时才出现的分隔
+        &.is-divider {
+            margin-left: 8px;
+
+            &::before {
+                content: '';
+                width: 1px;
+                height: 16px;
+                margin-right: 10px;
+                background: rgba(255, 255, 255, 0.1);
+            }
         }
     }
 
@@ -138,27 +196,31 @@
         min-height: 0;
     }
 
+    // 面板头: 统一节奏, 标题弱化, 语境信息靠右
     .rdm-panel-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        height: @quickbar-height;
+        height: @panel-head-height;
+        flex: 0 0 @panel-head-height;
         padding: 0 12px;
-        border-bottom: 1px solid @ink-100;
+        background: @surface-sunken;
+        border-bottom: 1px solid @line;
+        user-select: none;
 
         .title {
             display: flex;
             align-items: center;
             gap: 6px;
-            color: @ink-500;
+            color: @ink-400;
             font-size: 11px;
             font-weight: 700;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.07em;
             text-transform: uppercase;
 
             .ivu-icon {
                 color: @ink-300;
-                font-size: 14px;
+                font-size: 13px;
             }
         }
 
@@ -166,6 +228,8 @@
             color: @ink-300;
             font-family: @font-mono;
             font-size: 11px;
+            letter-spacing: 0.01em;
+            font-variant-numeric: tabular-nums;
         }
     }
 
@@ -175,34 +239,37 @@
         flex-direction: column;
         flex: 0 0 @sidebar-width;
         width: @sidebar-width;
+        min-width: 0;
         background: @surface;
-        border-right: 1px solid @ink-100;
+        border-right: 1px solid @line;
 
         &__scroll {
             flex: 1;
+            min-height: 0;
             overflow-y: auto;
             overflow-x: hidden;
-            padding: 6px 0 16px;
+            padding: 6px 6px 12px;
         }
 
         &__empty {
-            padding: 40px 16px;
+            padding: 44px 16px;
             text-align: center;
             color: @ink-300;
             font-size: 12px;
-            line-height: 1.8;
+            line-height: 1.75;
 
             .ivu-icon {
                 display: block;
-                margin-bottom: 6px;
-                font-size: 22px;
+                margin-bottom: 10px;
+                font-size: 20px;
                 color: @ink-200;
             }
         }
 
         &__footer {
-            padding: 10px 12px;
-            border-top: 1px solid @ink-100;
+            padding: 8px 10px;
+            border-top: 1px solid @line;
+            background: @surface-sunken;
         }
     }
 
@@ -215,39 +282,81 @@
             font-size: 13px;
         }
 
+        // 每个 li 自己就是一行: 箭头与标题在同一基线上
         .ivu-tree li {
-            margin: 1px 0;
+            margin: 0;
         }
 
+        .ivu-tree > ul > li,
+        .ivu-tree ul > li {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            min-height: @row-height;
+        }
+
+        // 树节点: 定高圆角块, 选中靠左侧色条而非整行填充
         .ivu-tree-title {
-            display: inline-block;
-            width: calc(100% - 4px);
-            padding: 0;
+            position: relative;
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
+            height: @row-height;
+            padding: 0 6px;
             border-radius: @radius-sm;
             color: @ink-600;
-            line-height: 28px;
+            font-size: 12.5px;
+            line-height: @row-height;
             transition: background-color 0.12s ease, color 0.12s ease;
 
             &:hover {
                 background: @ink-50;
                 color: @ink-900;
+
+                .node-actions {
+                    opacity: 1;
+                }
             }
 
             &-selected,
             &-selected:hover {
                 background: @brand-soft;
-                color: @brand;
-                font-weight: 500;
+                color: @brand-active;
+                font-weight: 600;
             }
+        }
+
+        // 树里的箭头收敛一点
+        .ivu-tree-arrow {
+            flex: 0 0 18px;
+            width: 18px;
+            height: @row-height;
+            line-height: @row-height;
+            text-align: center;
+            font-size: 12px;
+            color: @ink-300;
+            transition: transform 0.16s ease;
+
+            &:hover {
+                color: @ink-500;
+            }
+        }
+
+        // 子级缩进: 用左侧细导轨表达层级, 比纯缩进更清楚
+        .ivu-tree-children {
+            flex: 0 0 100%;
+            padding-left: 10px;
+            margin-left: 8px;
+            border-left: 1px solid @line;
         }
 
         // 树节点内的操作按钮: 默认隐藏, hover 才出现
         .node-actions {
             display: inline-flex;
             align-items: center;
-            gap: 2px;
+            gap: 0;
             float: right;
-            margin-right: 2px;
             opacity: 0;
             transition: opacity 0.12s ease;
 
@@ -259,7 +368,7 @@
                 background: transparent;
                 color: @ink-400;
                 box-shadow: none;
-                font-size: 13px;
+                font-size: 12px;
 
                 &:hover {
                     background: @ink-100;
@@ -273,21 +382,30 @@
             }
         }
 
-        .ivu-tree-title:hover .node-actions,
         .ivu-tree-title-selected .node-actions {
             opacity: 1;
         }
 
+        .node-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+        }
+
         .node-label {
-            display: inline-flex;
+            display: flex;
             align-items: center;
             gap: 6px;
-            max-width: calc(100% - 52px);
-            vertical-align: middle;
+            min-width: 0;
+            max-width: calc(100% - 46px);
 
             .ivu-icon {
+                flex: 0 0 auto;
                 color: @ink-300;
-                font-size: 14px;
+                font-size: 13px;
             }
 
             span {
@@ -304,12 +422,16 @@
         flex-direction: column;
         flex: 0 0 @keylist-width;
         width: @keylist-width;
+        min-width: 0;
         background: @surface;
-        border-right: 1px solid @ink-100;
+        border-right: 1px solid @line;
 
         &__search {
-            padding: 10px 12px;
-            border-bottom: 1px solid @ink-100;
+            position: relative;
+            flex: 0 0 auto;
+            padding: 8px 10px;
+            border-bottom: 1px solid @line;
+            background: @surface;
 
             .ivu-input-wrapper {
                 display: block;
@@ -317,36 +439,74 @@
 
             .ivu-input {
                 height: 30px;
+                padding-left: 32px;
                 background: @ink-50;
                 border-color: transparent;
+                border-radius: @radius-sm;
                 font-family: @font-mono;
                 font-size: 12px;
+                color: @ink-700;
+                transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+
+                &::placeholder {
+                    color: @ink-300;
+                }
+
+                &:hover {
+                    background: @ink-75;
+                }
 
                 &:focus {
                     background: @surface;
-                    border-color: fade(@brand, 45%);
+                    border-color: fade(@brand, 50%);
+                    box-shadow: 0 0 0 3px @brand-soft;
                 }
+            }
+
+            // 放大镜固定在输入框左侧, 不占 clearable 的点击区
+            .search-icon {
+                position: absolute;
+                left: 22px;
+                top: 17px;
+                z-index: 3;
+                color: @ink-300;
+                font-size: 13px;
+                pointer-events: none;
             }
         }
 
+        // 列表与"加载更多"上下分区, 列表独占剩余高度
         &__body {
             display: flex;
             flex: 1;
             min-height: 0;
             flex-direction: column;
+            background: @surface-sunken;
+
+            > .virt-list {
+                flex: 1;
+                min-height: 0;
+            }
         }
 
         &__more {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            height: 30px;
-            flex: 0 0 30px;
-            border-top: 1px solid @ink-100;
+            gap: 5px;
+            flex: 0 0 32px;
+            height: 32px;
+            border-top: 1px solid @line;
+            background: @surface;
             color: @brand;
             font-size: 12px;
+            font-weight: 500;
             cursor: pointer;
+            transition: background-color 0.14s ease;
+
+            .ivu-icon {
+                font-size: 13px;
+            }
 
             &:hover {
                 background: @brand-soft;
@@ -368,19 +528,19 @@
     .rdm-toolbar {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
         height: @quickbar-height;
         flex: 0 0 @quickbar-height;
-        padding: 0 12px;
-        border-bottom: 1px solid @ink-100;
+        padding: 0 14px;
+        border-bottom: 1px solid @line;
         background: @surface;
 
         &__key {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
             min-width: 0;
-            flex: 1;
+            flex: 0 1 auto;
 
             .key-text {
                 overflow: hidden;
@@ -393,7 +553,59 @@
         }
 
         &__spacer {
-            flex: 1;
+            flex: 1 1 auto;
+            min-width: 12px;
+        }
+
+        // 操作区: 默认弱化, hover 才显形, 避免整条工具条全是按钮
+        &__ops {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            flex: 0 0 auto;
+
+            .ivu-btn {
+                height: 26px;
+                padding: 0 8px;
+                border: none;
+                background: transparent;
+                box-shadow: none;
+                color: @ink-500;
+                font-size: 12px;
+                font-weight: 500;
+                transition: background-color 0.14s ease, color 0.14s ease;
+
+                .ivu-icon {
+                    font-size: 13px;
+                    color: @ink-400;
+                    transition: color 0.14s ease;
+                }
+
+                &:hover {
+                    background: @ink-75;
+                    color: @ink-800;
+
+                    .ivu-icon {
+                        color: @ink-600;
+                    }
+                }
+
+                &.is-danger:hover {
+                    background: fade(@danger, 9%);
+                    color: @danger;
+
+                    .ivu-icon {
+                        color: @danger;
+                    }
+                }
+            }
+
+            .op-sep {
+                width: 1px;
+                height: 14px;
+                margin: 0 4px;
+                background: @line;
+            }
         }
     }
 
@@ -419,24 +631,36 @@
         &--default { background: @ink-50; color: @ink-400; }
     }
 
+    // 度量块: TTL / SIZE, 用一条细竖线与 key 名分隔
     .rdm-chip {
+        position: relative;
         display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        height: 22px;
-        padding: 0 8px;
-        border-radius: @radius-sm;
-        background: @ink-50;
-        color: @ink-500;
+        align-items: baseline;
+        gap: 5px;
+        padding-left: 13px;
+        color: @ink-600;
         font-family: @font-mono;
-        font-size: 11px;
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
         flex: 0 0 auto;
+
+        &::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            width: 1px;
+            height: 11px;
+            transform: translateY(-50%);
+            background: @line-strong;
+        }
 
         .label {
             color: @ink-300;
             font-family: @font-sans;
             font-size: 10px;
-            letter-spacing: 0.04em;
+            font-weight: 600;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
         }
     }
@@ -453,20 +677,26 @@
             min-height: 0;
         }
 
+        // 标签条: 轻量下划线, 不做成卡片, 避免与工具条抢重量
         .ivu-tabs-bar {
             margin-bottom: 0;
-            padding: 0 8px;
-            background: @surface;
-            border-bottom: 1px solid @ink-100;
+            padding: 0 10px;
+            background: @surface-sunken;
+            border-bottom: 1px solid @line;
         }
 
         .ivu-tabs-nav-container {
-            height: 38px;
+            height: 36px;
+        }
+
+        .ivu-tabs-nav-wrap {
+            margin-bottom: 0;
         }
 
         .ivu-tabs-tab {
-            height: 38px;
-            margin: 0 6px 0 0;
+            position: relative;
+            height: 36px;
+            margin: 0 2px 0 0;
             padding: 0 10px;
             border: none;
             border-radius: 0;
@@ -474,7 +704,7 @@
             color: @ink-400;
             font-family: @font-mono;
             font-size: 12px;
-            transition: color 0.15s ease;
+            transition: color 0.14s ease;
 
             &:hover {
                 color: @ink-700;
@@ -483,9 +713,35 @@
 
         .ivu-tabs-tab-active,
         .ivu-tabs-tab-active:hover {
-            color: @brand;
-            border-bottom: 2px solid @brand;
+            color: @ink-900;
             font-weight: 600;
+        }
+
+        .ivu-tabs-tab-active::after {
+            content: '';
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            bottom: 0;
+            height: 2px;
+            border-radius: 2px 2px 0 0;
+            background: @brand;
+        }
+
+        .ivu-tabs-tab .ivu-icon-ios-close {
+            margin-left: 5px;
+            width: 15px;
+            height: 15px;
+            border-radius: @radius-xs;
+            color: @ink-300;
+            font-size: 15px;
+            line-height: 15px;
+            transition: background-color 0.14s ease, color 0.14s ease;
+
+            &:hover {
+                background: @ink-100;
+                color: @ink-700;
+            }
         }
 
         .ivu-tabs-ink-bar {
@@ -505,56 +761,82 @@
         }
     }
 
-    // key 详情: 内容编辑区
+    // key 详情: string 编辑区
     .rdm-editor {
         display: flex;
         flex-direction: column;
         flex: 1;
         min-height: 0;
+        padding: 12px;
 
         &__head {
             display: flex;
             align-items: center;
             gap: 8px;
-            padding: 8px 12px;
-            border-bottom: 1px solid @ink-100;
+            height: 28px;
+            flex: 0 0 28px;
+            padding: 0 2px;
+            margin-bottom: 8px;
 
-            .rdm-toolbar__spacer {
+            .label {
+                color: @ink-500;
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            .hint {
+                color: @ink-300;
+                font-size: 11px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .spacer {
                 flex: 1;
             }
         }
 
         &__body {
             flex: 1;
-            min-height: 0;
+            min-height: 120px;
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            padding: 10px 12px 12px;
+            border: 1px solid @line;
+            border-radius: @radius;
+            background: @surface;
+            transition: border-color 0.14s ease, box-shadow 0.14s ease;
+
+            &:focus-within {
+                border-color: fade(@brand, 45%);
+                box-shadow: 0 0 0 3px @brand-soft;
+            }
 
             .vue-codemirror {
                 flex: 1;
                 min-height: 0;
-                border: 1px solid @ink-100;
-                border-radius: @radius;
-                overflow: hidden;
             }
 
             .CodeMirror {
                 height: 100%;
                 font-family: @font-mono;
-                font-size: 12px;
-                line-height: 1.7;
+                font-size: 12.5px;
+                line-height: 1.75;
                 color: @ink-700;
+                background: transparent;
             }
         }
 
+        // 底部操作条: 与编辑区同宽的独立条, 视觉上收住整个面板
         &__foot {
             display: flex;
+            align-items: center;
             justify-content: flex-end;
             gap: 8px;
-            flex: 0 0 auto;
-            padding-top: 10px;
+            flex: 0 0 44px;
+            height: 44px;
+            margin-top: 10px;
+            padding: 0 2px;
+            border-top: 1px solid @line;
         }
     }
 
@@ -563,6 +845,7 @@
         flex: 1;
         min-height: 0;
         gap: 12px;
+        padding: 12px;
 
         &__main {
             flex: 1;
@@ -570,46 +853,62 @@
             min-height: 0;
             display: flex;
             flex-direction: column;
+            overflow: hidden;
         }
 
         &__side {
-            flex: 0 0 240px;
-            width: 240px;
+            flex: 0 0 236px;
+            width: 236px;
             display: flex;
             flex-direction: column;
             gap: 10px;
-            padding: 12px;
-            border-left: 1px solid @ink-100;
-            background: #fbfcfe;
             overflow-y: auto;
         }
     }
 
     .rdm-sideblock {
         padding: 12px;
-        border: 1px solid @ink-100;
+        border: 1px solid @line;
         border-radius: @radius;
         background: @surface;
-        box-shadow: @shadow-xs;
 
         &__title {
             display: flex;
             align-items: center;
             justify-content: space-between;
             margin-bottom: 10px;
-            color: @ink-400;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
+            color: @ink-500;
+            font-size: 12px;
+            font-weight: 600;
 
             .ivu-icon {
                 color: @ink-300;
+                font-size: 13px;
             }
         }
 
         .stack > * + * {
             margin-top: 8px;
+        }
+
+        // 侧栏提示不做成大色块, 收成一行带左线的说明
+        .ivu-alert {
+            padding: 7px 10px;
+            border: none;
+            border-left: 2px solid @warning;
+            border-radius: @radius-xs;
+            background: fade(@warning, 7%);
+            color: @ink-600;
+            font-size: 11.5px;
+            line-height: 1.6;
+        }
+
+        .ivu-alert-icon {
+            display: none;
+        }
+
+        .ivu-alert-desc {
+            margin-left: 0;
         }
     }
 
@@ -617,11 +916,64 @@
         position: relative;
         display: flex;
         flex-direction: column;
-        flex: 1 1 auto;
-        min-height: 180px;
-        border: 1px solid @ink-100;
+        flex: 1 1 0;
+        min-height: 120px;
+        border: 1px solid @line;
         border-radius: @radius;
         overflow: hidden;
+        background: @surface;
+
+        // 表格走紧凑密度: 32px 行高, 表头加粗但不喊
+        .ivu-table {
+            font-size: 12.5px;
+
+            th {
+                height: 34px;
+                padding: 0;
+                background: @surface-sunken;
+                color: @ink-400;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+                text-transform: none;
+                border-bottom: 1px solid @line;
+            }
+
+            td {
+                height: 32px;
+                padding: 0;
+                border-bottom: 1px solid @ink-75;
+                color: @ink-600;
+            }
+
+            &-row:last-child td {
+                border-bottom: none;
+            }
+
+            &-row:hover td {
+                background: @ink-50 !important;
+            }
+
+            // 选中行: 左侧色条 + 浅底, 不用整行品牌色
+            &-row-highlight td {
+                background: @brand-soft !important;
+            }
+
+            &-cell {
+                padding: 0 12px;
+                line-height: 32px;
+            }
+        }
+
+        .ivu-table-tip {
+            td {
+                height: auto;
+                padding: 28px 0;
+                border-bottom: none;
+                color: @ink-300;
+                font-size: 12px;
+            }
+        }
 
         // 不传 height 时 iView 按内容撑开, 这里让表格填满容器并内部滚动
         .ivu-table-wrapper {
@@ -646,32 +998,56 @@
         }
     }
 
+    // 选中行的内容编辑区: 弹性高度, 保底 140px, 不与表格抢空间
     .rdm-roweditor {
-        flex: 0 0 200px;
+        flex: 0 0 168px;
+        height: 168px;
         display: flex;
         flex-direction: column;
         margin-top: 10px;
-        border: 1px solid @ink-100;
+        border: 1px solid @line;
         border-radius: @radius;
         background: @surface;
         overflow: hidden;
+
+        &__hint {
+            display: flex;
+            flex: 1;
+            align-items: center;
+            justify-content: center;
+            padding: 0 16px;
+            color: @ink-300;
+            font-size: 12px;
+            user-select: none;
+        }
+
+        .vue-codemirror {
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .CodeMirror {
+            height: 100%;
+            font-family: @font-mono;
+            font-size: 12px;
+            color: @ink-700;
+        }
 
         &__head {
             display: flex;
             align-items: center;
             gap: 10px;
-            height: 36px;
-            flex: 0 0 36px;
+            height: 34px;
+            flex: 0 0 34px;
             padding: 0 10px;
-            border-bottom: 1px solid @ink-100;
-            background: #fbfcfe;
+            border-bottom: 1px solid @line;
+            background: @surface-sunken;
 
             .title {
-                color: @ink-400;
-                font-size: 11px;
-                font-weight: 700;
-                letter-spacing: 0.08em;
-                text-transform: uppercase;
+                color: @ink-500;
+                font-size: 12px;
+                font-weight: 600;
             }
 
             .row-key {
@@ -692,6 +1068,7 @@
         .vue-codemirror {
             flex: 1;
             min-height: 0;
+            overflow: hidden;
         }
 
         .CodeMirror {
@@ -703,55 +1080,115 @@
     }
 
     // 空状态
+    // 工作台起始页: 用操作步骤代替营销式空态
     .rdm-empty {
         display: flex;
         flex: 1;
-        flex-direction: column;
+        user-select: none;
         align-items: center;
         justify-content: center;
-        gap: 14px;
-        padding: 40px;
-        text-align: center;
+        padding: 40px 24px;
+        overflow-y: auto;
+
+        &__inner {
+            width: 100%;
+            max-width: 460px;
+        }
+
+        &__head {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 26px;
+        }
 
         &__logo {
-            width: 76px;
-            opacity: 0.9;
-            filter: drop-shadow(0 10px 24px rgba(198, 48, 43, 0.18));
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+            opacity: 0.95;
         }
 
         &__title {
             color: @ink-900;
-            font-size: 17px;
+            font-size: 15px;
             font-weight: 600;
             letter-spacing: -0.01em;
+            line-height: 1.5;
         }
 
-        &__desc {
-            max-width: 420px;
-            color: @ink-400;
-            font-size: 12px;
-            line-height: 1.9;
-        }
-
-        &__hints {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-            justify-content: center;
-            margin-top: 4px;
-        }
-
-        &__hint {
-            padding: 4px 10px;
-            border: 1px solid @ink-100;
-            border-radius: 20px;
-            color: @ink-400;
+        &__sub {
+            margin-top: 2px;
+            color: @ink-300;
+            font-family: @font-mono;
             font-size: 11px;
+        }
+    }
+
+    // 步骤列表: 序号 + 标题 + 说明, 左侧一条竖线串起来
+    .rdm-steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        position: relative;
+
+        &::before {
+            content: '';
+            position: absolute;
+            left: 11px;
+            top: 12px;
+            bottom: 12px;
+            width: 1px;
+            background: @line;
+        }
+
+        li {
+            position: relative;
+            display: flex;
+            gap: 14px;
+            padding: 9px 0;
+
+            .no {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 23px;
+                height: 23px;
+                flex: 0 0 23px;
+                border: 1px solid @line-strong;
+                border-radius: 50%;
+                background: @surface;
+                color: @ink-400;
+                font-family: @font-mono;
+                font-size: 11px;
+                font-weight: 600;
+            }
+
+            .text {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                min-width: 0;
+                padding-top: 1px;
+
+                b {
+                    color: @ink-700;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                }
+
+                span {
+                    color: @ink-400;
+                    font-size: 12px;
+                    line-height: 1.6;
+                }
+            }
 
             kbd {
-                padding: 1px 5px;
-                margin-right: 4px;
-                border: 1px solid @ink-200;
+                padding: 0 4px;
+                border: 1px solid @line-strong;
                 border-bottom-width: 2px;
                 border-radius: @radius-xs;
                 background: @ink-50;
@@ -817,14 +1254,42 @@
         flex-direction: column;
         flex: 1;
         min-height: 0;
+        background: @surface;
 
         &__bar {
             display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 10px 12px;
-            border-bottom: 1px solid @ink-100;
-            background: @surface;
+            align-items: flex-end;
+            gap: 10px;
+            padding: 12px;
+            border-bottom: 1px solid @line;
+            background: @surface-sunken;
+
+            .field {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                flex: 0 0 180px;
+                min-width: 0;
+
+                &--channel {
+                    flex: 0 0 190px;
+                }
+
+                &--msg {
+                    flex: 1 1 auto;
+                }
+
+                &__label {
+                    color: @ink-400;
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 0.02em;
+                }
+            }
+
+            .ivu-btn {
+                margin-bottom: 1px;
+            }
         }
 
         &__log {
@@ -834,17 +1299,19 @@
             padding: 12px;
             overflow: auto;
             list-style: none;
-            background: @app-bg;
+            background: @surface-sunken;
 
             li {
                 margin-bottom: 6px;
-                padding: 6px 10px;
-                border-radius: @radius-sm;
+                padding: 7px 10px;
+                border: 1px solid @line;
+                border-left: 2px solid @brand;
+                border-radius: @radius-xs;
                 background: @surface;
-                box-shadow: @shadow-xs;
                 color: @ink-600;
                 font-family: @font-mono;
                 font-size: 12px;
+                line-height: 1.6;
                 user-select: text;
                 word-break: break-all;
             }
@@ -951,17 +1418,17 @@
 
             <div class="rdm-topbar__actions" v-if="!isQtWebView()">
                 <button class="rdm-ghost-btn is-primary" @click="showLoginModal()">
-                    <Icon type="ios-add" /> 新建连接
+                    <Icon type="md-add" /> 新建连接
                 </button>
                 <template v-if="currentConnectionId !== ''">
+                    <button class="rdm-ghost-btn is-divider" @click="openInfoTab()">
+                        <Icon type="md-pulse" /> 服务监控
+                    </button>
                     <button class="rdm-ghost-btn" @click="openPubSubTab()">
                         <Icon type="md-radio" /> 发布订阅
                     </button>
                     <button class="rdm-ghost-btn" @click="showCliModal">
                         <Icon type="md-terminal" /> 命令行
-                    </button>
-                    <button class="rdm-ghost-btn" @click="openInfoTab()">
-                        <Icon type="md-pulse" /> 服务监控
                     </button>
                 </template>
             </div>
@@ -969,9 +1436,10 @@
             <div class="rdm-topbar__spacer"></div>
 
             <div class="rdm-topbar__context" v-if="currentConnectionId !== ''">
-                <Icon type="ios-flash" />
-                <span class="ctx-name">{{ currentConnection || '-' }}</span>
-                <span class="ctx-db" v-if="currentDbIndex > -1">/ DB {{ currentDbIndex }}</span>
+                <span class="ctx-dot"></span>
+                <span class="ctx-name" :title="currentConnection">{{ currentConnection || '-' }}</span>
+                <span class="ctx-sep" v-if="currentDbIndex > -1">|</span>
+                <span class="ctx-db" v-if="currentDbIndex > -1">DB {{ currentDbIndex }}</span>
             </div>
         </header>
 
@@ -1005,10 +1473,9 @@
                     </span>
                 </div>
                 <div class="rdm-keylist__search">
-                    <Input placeholder="按通配符过滤, 例如 user:*" clearable v-model="keyFilter" @on-enter="reloadKeys"
-                        @on-change="onKeyFilterChange">
-                        <Icon @click="reloadKeys" type="ios-search" slot="suffix" style="cursor: pointer" />
-                    </Input>
+                    <Icon class="search-icon" type="ios-search" />
+                    <Input placeholder="过滤 key, 例如 user:*" clearable v-model="keyFilter" @on-enter="reloadKeys"
+                        @on-change="onKeyFilterChange" />
                 </div>
                 <div class="rdm-keylist__body">
                     <VirtualList v-if="currentConnectionId !== '' && currentDbIndex > -1" :items="filteredKeys"
@@ -1037,7 +1504,7 @@
 
                 <div class="rdm-tabs"
                     v-if="currentConnectionId && currentDbIndex > -1 && typeof tabs[getTabsKey()] !== 'undefined' && !isEmptyObj(tabs[getTabsKey()]['keys'])">
-                    <Tabs @on-tab-remove="handleTabRemove" :type="!isQtWebView() ? 'card' : 'line'" :value="currentKey"
+                    <Tabs @on-tab-remove="handleTabRemove" type="line" :value="currentKey"
                         :animated="false">
                         <TabPane v-for="(data, key) in tabs[getTabsKey()]['keys']" closable :name="key" :key="key"
                             :label="isQtWebView() ? key : smllKey(key)">
@@ -1052,17 +1519,29 @@
                                     <span class="label">Size</span>{{ data.count }}
                                 </span>
                                 <div class="rdm-toolbar__spacer"></div>
-                                <ButtonGroup size="small">
-                                    <Button :loading="buttonLoading" icon="md-refresh" @click="flushKey(key)">刷新</Button>
-                                    <Button :loading="buttonLoading" icon="md-create" @click="renameKey(key)">重命名</Button>
-                                    <Button :loading="buttonLoading" icon="md-timer" @click="setTTL(key, data)">TTL</Button>
-                                    <Button :loading="buttonLoading" icon="md-swap" @click="showMoveKeyModal(key)">Move</Button>
-                                    <Button :loading="buttonLoading" icon="md-trash" @click="removeKey(key)">删除</Button>
-                                </ButtonGroup>
+                                <div class="rdm-toolbar__ops">
+                                    <Button size="small" :loading="buttonLoading" icon="md-refresh" @click="flushKey(key)">刷新</Button>
+                                    <span class="op-sep"></span>
+                                    <Button size="small" :loading="buttonLoading" icon="md-create" @click="renameKey(key)">重命名</Button>
+                                    <Button size="small" :loading="buttonLoading" icon="md-timer" @click="setTTL(key, data)">TTL</Button>
+                                    <Button size="small" :loading="buttonLoading" icon="md-swap" @click="showMoveKeyModal(key)">Move</Button>
+                                    <span class="op-sep"></span>
+                                    <Button size="small" class="is-danger" :loading="buttonLoading" icon="md-trash"
+                                        @click="removeKey(key)">删除</Button>
+                                </div>
                             </div>
 
                             <!-- string 类型 -->
                             <div v-if="data.type === 'string'" class="rdm-editor">
+                                <div class="rdm-editor__head">
+                                    <span class="label">值</span>
+                                    <span class="hint">
+                                        <template v-if="data.data">{{ data.data.length }} 字符</template>
+                                        <template v-else>空字符串</template>
+                                    </span>
+                                    <span class="spacer"></span>
+                                    <span class="hint">编辑后点击保存生效</span>
+                                </div>
                                 <div class="rdm-editor__body">
                                     <codemirror v-model="data.data" ref="stringCodeMirror" :options="editorOpt" />
                                 </div>
@@ -1090,7 +1569,10 @@
                                                 @click="updateValue(key, data, 'updateRowValue')" :loading="buttonLoading">
                                                 保存修改</Button>
                                         </div>
-                                        <codemirror ref="otherCodeMirror" v-model="currentSelectRowData.value"
+                                        <div v-if="!currentSelectRowData.key" class="rdm-roweditor__hint">
+                                            在上方表格中点击一行, 这里可以编辑该行的完整内容
+                                        </div>
+                                        <codemirror v-else ref="otherCodeMirror" v-model="currentSelectRowData.value"
                                             :options="editorOpt" />
                                     </div>
                                 </div>
@@ -1128,16 +1610,38 @@
 
                 <!-- 空状态 -->
                 <div v-else class="rdm-empty">
-                    <img class="rdm-empty__logo" draggable="false" src="static/redis.svg" />
-                    <div class="rdm-empty__title">Redis Manager</div>
-                    <div class="rdm-empty__desc">
-                        选择一个连接展开 DB，再从左侧挑选 key 即可查看与编辑数据。<br />
-                        支持 String / Hash / List / Set / ZSet / Stream 类型。
-                    </div>
-                    <div class="rdm-empty__hints">
-                        <span class="rdm-empty__hint"><kbd>Ctrl</kbd>+<kbd>Space</kbd>补全</span>
-                        <span class="rdm-empty__hint">虚拟滚动，万级 key 依然顺滑</span>
-                        <span class="rdm-empty__hint">只读模式禁用写操作</span>
+                    <div class="rdm-empty__inner">
+                        <div class="rdm-empty__head">
+                            <img class="rdm-empty__logo" draggable="false" src="static/redis.svg" />
+                            <div>
+                                <div class="rdm-empty__title">还没有打开任何 key</div>
+                                <div class="rdm-empty__sub">支持 String / Hash / List / Set / ZSet / Stream</div>
+                            </div>
+                        </div>
+
+                        <ol class="rdm-steps">
+                            <li>
+                                <span class="no">1</span>
+                                <div class="text">
+                                    <b>连接 Redis</b>
+                                    <span>展开左侧连接节点，选择要浏览的 DB</span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="no">2</span>
+                                <div class="text">
+                                    <b>挑选 key</b>
+                                    <span>在 key 列表中点击，或按 <kbd>Ctrl</kbd> + <kbd>Space</kbd> 补全</span>
+                                </div>
+                            </li>
+                            <li>
+                                <span class="no">3</span>
+                                <div class="text">
+                                    <b>编辑与监控</b>
+                                    <span>顶栏可打开服务监控、发布订阅与命令行</span>
+                                </div>
+                            </li>
+                        </ol>
                     </div>
                 </div>
 
@@ -1151,19 +1655,23 @@
                     </div>
                     <div class="rdm-pubsub">
                         <div class="rdm-pubsub__bar">
-                            <Select v-model="selectedChannel" style="width:200px;flex:0 0 200px"
-                                placeholder="选择已订阅频道" :disabled="customChannel !== ''">
-                                <Option v-for="(item, index) in channels" :key="'channel_' + index" :label="item"
-                                    :value="item"></Option>
-                            </Select>
-                            <Input v-model="customChannel" style="width:220px;flex:0 0 220px"
-                                placeholder="自定义频道（优先）">
-                                <span slot="prepend">频道</span>
-                            </Input>
-                            <Input :name="currentConnection + 'input'" @keyup.enter.native="sendToChannel"
-                                v-model="channelMsg" placeholder="输入要发布的消息，回车发送" style="flex:1;min-width:0">
-                                <span slot="prepend">消息</span>
-                            </Input>
+                            <div class="field">
+                                <span class="field__label">已订阅频道</span>
+                                <Select v-model="selectedChannel" placeholder="选择已订阅频道"
+                                    :disabled="customChannel !== ''">
+                                    <Option v-for="(item, index) in channels" :key="'channel_' + index" :label="item"
+                                        :value="item"></Option>
+                                </Select>
+                            </div>
+                            <div class="field field--channel">
+                                <span class="field__label">自定义频道</span>
+                                <Input v-model="customChannel" placeholder="优先于左侧选择" />
+                            </div>
+                            <div class="field field--msg">
+                                <span class="field__label">消息内容</span>
+                                <Input :name="currentConnection + 'input'" @keyup.enter.native="sendToChannel"
+                                    v-model="channelMsg" placeholder="输入要发布的消息，回车发送" />
+                            </div>
                             <Button type="primary" icon="md-send" @click="sendToChannel">发布</Button>
                         </div>
                         <ul class="rdm-pubsub__log">
@@ -1660,23 +2168,13 @@ export default {
         isQtWebView() {
             return window.isQtWebView
         },
+        // 标签页用的短标题: 普通 key 保留头部与尾部, DB 标题保留括号里的数量
         smllKey(str) {
-            var last = 0
-            var all = str.length
-            var fisrt = str.substring(0, 8)
-            if (str.lastIndexOf('（') === -1) {
-                if (str.lastIndexOf('(') === -1) {
-                    last = all - 7
-                } else {
-                    last = str.lastIndexOf('(')
-                }
-            } else {
-                last = str.lastIndexOf('（')
-            }
-            if (all > 20) {
-                return fisrt + ' ... ' + str.substring(last, all)
-            }
-            return str
+            const text = String(str || '')
+            const max = 26
+            if (text.length <= max) return text
+            const tail = text.indexOf('(') > -1 ? text.lastIndexOf('(') : text.length
+            return text.substring(0, max - 6) + '…' + text.substring(Math.max(tail, max - 6))
         },
         channelWs() {
             let that = this

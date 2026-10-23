@@ -1,5 +1,5 @@
 // ---------------------------------------------
-// RDM 设计令牌: 颜色 / 圆角 / 阴影 / 间距
+// RDM 设计令牌: 颜色 / 圆角 / 阴影 / 间距 / 字阶
 // 页面与组件统一从这里取值, 避免散落硬编码
 // ---------------------------------------------
 @font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
@@ -11,6 +11,7 @@
 @brand-hover: #5486ff;
 @brand-active: #1c53e0;
 @brand-soft: rgba(47, 107, 255, 0.08);
+@brand-soft-strong: rgba(47, 107, 255, 0.14);
 
 // 语义色
 @success: #12b76a;
@@ -18,40 +19,59 @@
 @danger: #f04438;
 @info: #2e90fa;
 
-// 中性色
-@ink-900: #0f1729;
-@ink-700: #1f2937;
+// Redis 类型色: 用于类型标签, 保持低饱和, 只做识别不做装饰
+@type-string: #12b76a;
+@type-hash: #7a5af8;
+@type-list: #2e90fa;
+@type-set: #f79009;
+@type-zset: #ee46bc;
+@type-stream: #0ba5ec;
+
+// 中性色(正文层级)
+@ink-900: #0d1424;
+@ink-800: #1a2234;
+@ink-700: #232d42;
 @ink-600: #344054;
-@ink-500: #475467;
+@ink-500: #4a5568;
 @ink-400: #667085;
 @ink-300: #98a2b3;
 @ink-200: #d0d5dd;
-@ink-100: #eaecf0;
-@ink-50: #f2f4f7;
+@ink-100: #e8ebf0;
+@ink-75: #eef1f5;
+@ink-50: #f5f7fa;
+
+// 面: 三层抬升, 靠明度差建立空间, 不靠阴影堆叠
 @surface: #ffffff;
-@app-bg: #f7f8fa;
-@app-bg-deep: #eef1f6;
+@surface-sunken: #fafbfc; // 面板内凹底(列表/树)
+@surface-raised: #ffffff; // 卡片
+@app-bg: #f4f6f9;
+@chrome: #111a2b; // 顶栏
+@chrome-hover: rgba(255, 255, 255, 0.09);
+@line: @ink-100;
+@line-strong: @ink-200;
 
 // 圆角
-@radius-xs: 2px;
-@radius-sm: 4px;
-@radius: 8px;
-@radius-lg: 12px;
+@radius-xs: 3px;
+@radius-sm: 5px;
+@radius: 7px;
+@radius-lg: 10px;
 
-// 阴影
-@shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
-@shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
-@shadow-md: 0 6px 16px rgba(16, 24, 40, 0.08), 0 2px 6px rgba(16, 24, 40, 0.04);
-@shadow-lg: 0 16px 40px rgba(16, 24, 40, 0.12);
+// 阴影: 只有浮层用得上, 静态面板靠描边
+@shadow-xs: 0 1px 2px rgba(13, 20, 36, 0.04);
+@shadow-sm: 0 1px 3px rgba(13, 20, 36, 0.07), 0 1px 2px rgba(13, 20, 36, 0.04);
+@shadow-md: 0 8px 20px rgba(13, 20, 36, 0.09), 0 2px 6px rgba(13, 20, 36, 0.05);
+@shadow-lg: 0 20px 48px rgba(13, 20, 36, 0.16), 0 4px 12px rgba(13, 20, 36, 0.08);
 
 // 布局
-@sidebar-width: 240px;
-@keylist-width: 300px;
+@sidebar-width: 248px;
+@keylist-width: 308px;
 
 // 尺寸
-@topbar-height: 52px;
-@quickbar-height: 44px;
+@topbar-height: 48px;
+@panel-head-height: 38px;
+@quickbar-height: 46px;
 @statusbar-height: 26px;
+@row-height: 28px;
 
 // 原生控件外观: 让滚动条、选择框与整体风格一致
 * {
