@@ -1,0 +1,57 @@
+// 工作台: 加载态 / 标签页骨架
+.rdm-workspace {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: @surface;
+}
+
+.rdm-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(1px);
+
+    &__box {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 16px;
+        border-radius: @radius;
+        background: @surface;
+        box-shadow: @shadow-md;
+        color: @ink-600;
+        font-size: 12px;
+
+        .key {
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: @ink-900;
+            font-family: @font-mono;
+        }
+    }
+}
+
+.rdm-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid @ink-100;
+    border-top-color: @brand;
+    border-radius: 50%;
+    animation: rdm-spin 0.7s linear infinite;
+}
+
+@keyframes rdm-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

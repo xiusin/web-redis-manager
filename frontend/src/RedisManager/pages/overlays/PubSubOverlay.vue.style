@@ -1,0 +1,125 @@
+// 发布订阅浮层
+.rdm-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    background: @app-bg;
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: @quickbar-height;
+        flex: 0 0 @quickbar-height;
+        padding: 0 12px;
+        background: @surface;
+        border-bottom: 1px solid @ink-100;
+
+        .title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: @ink-900;
+            font-size: 13px;
+            font-weight: 600;
+
+            .ivu-icon {
+                color: @brand;
+            }
+        }
+
+        .desc {
+            color: @ink-300;
+            font-size: 12px;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+    }
+
+    &__body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 12px;
+    }
+}
+
+.rdm-pubsub {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    background: @surface;
+
+    &__bar {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        padding: 12px;
+        border-bottom: 1px solid @line;
+        background: @surface-sunken;
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 0 0 180px;
+            min-width: 0;
+
+            &--channel {
+                flex: 0 0 190px;
+            }
+
+            &--msg {
+                flex: 1 1 auto;
+            }
+
+            &__label {
+                color: @ink-400;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+            }
+        }
+
+        .ivu-btn {
+            margin-bottom: 1px;
+        }
+    }
+
+    &__log {
+        flex: 1;
+        min-height: 0;
+        margin: 0;
+        padding: 12px;
+        overflow: auto;
+        list-style: none;
+        background: @surface-sunken;
+
+        li {
+            margin-bottom: 6px;
+            padding: 7px 10px;
+            border: 1px solid @line;
+            border-left: 2px solid @brand;
+            border-radius: @radius-xs;
+            background: @surface;
+            color: @ink-600;
+            font-family: @font-mono;
+            font-size: 12px;
+            line-height: 1.6;
+            user-select: text;
+            word-break: break-all;
+
+            &.is-empty {
+                border-color: transparent;
+                border-left-color: transparent;
+                background: transparent;
+                color: @ink-300;
+            }
+        }
+    }
+}

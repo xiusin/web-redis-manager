@@ -1,0 +1,15 @@
+// 弹窗通用表单排版
+.rdm-confirm-text {
+    color: @ink-500;
+    line-height: 1.8;
+}
+
+.rdm-move-body {
+    padding: 8px 0 20px;
+}
+
+.rdm-modal-form {
+    .ivu-form-item {
+        margin-bottom: 16px;
+    }
+}

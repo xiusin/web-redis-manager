@@ -1,0 +1,35 @@
+// 底部状态栏
+.rdm-statusbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: @statusbar-height;
+    flex: 0 0 @statusbar-height;
+    padding: 0 14px;
+    border-top: 1px solid @ink-100;
+    background: @surface;
+    color: @ink-400;
+    font-size: 11px;
+
+    &__item {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+
+        .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: @success;
+        }
+
+        code {
+            font-family: @font-mono;
+            color: @ink-500;
+        }
+    }
+
+    &__spacer {
+        flex: 1;
+    }
+}

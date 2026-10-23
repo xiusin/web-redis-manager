@@ -1,0 +1,222 @@
+// 连接树与面板头
+.rdm-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: @panel-head-height;
+    flex: 0 0 @panel-head-height;
+    padding: 0 12px;
+    background: @surface-sunken;
+    border-bottom: 1px solid @line;
+    user-select: none;
+
+    .title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: @ink-400;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+
+        .ivu-icon {
+            color: @ink-300;
+            font-size: 13px;
+        }
+    }
+
+    .meta {
+        color: @ink-300;
+        font-family: @font-mono;
+        font-size: 11px;
+        letter-spacing: 0.01em;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// 侧边连接树
+
+.rdm-sidebar {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 @sidebar-width;
+    width: @sidebar-width;
+    min-width: 0;
+    background: @surface;
+    border-right: 1px solid @line;
+
+    &__scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 6px 6px 12px;
+    }
+
+    &__empty {
+        padding: 44px 16px;
+        text-align: center;
+        color: @ink-300;
+        font-size: 12px;
+        line-height: 1.75;
+
+        .ivu-icon {
+            display: block;
+            margin-bottom: 10px;
+            font-size: 20px;
+            color: @ink-200;
+        }
+    }
+
+    &__footer {
+        padding: 8px 10px;
+        border-top: 1px solid @line;
+        background: @surface-sunken;
+    }
+}
+
+.rdm-tree {
+    .ivu-tree {
+        font-size: 13px;
+    }
+
+    .ivu-tree ul {
+        font-size: 13px;
+    }
+
+    // 每个 li 自己就是一行: 箭头与标题在同一基线上
+    .ivu-tree li {
+        margin: 0;
+    }
+
+    .ivu-tree > ul > li,
+    .ivu-tree ul > li {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        min-height: @row-height;
+    }
+
+    // 树节点: 定高圆角块, 选中靠左侧色条而非整行填充
+    .ivu-tree-title {
+        position: relative;
+        display: flex;
+        align-items: center;
+        flex: 1;
+        min-width: 0;
+        height: @row-height;
+        padding: 0 6px;
+        border-radius: @radius-sm;
+        color: @ink-600;
+        font-size: 12.5px;
+        line-height: @row-height;
+        transition: background-color 0.12s ease, color 0.12s ease;
+
+        &:hover {
+            background: @ink-50;
+            color: @ink-900;
+
+            .node-actions {
+                opacity: 1;
+            }
+        }
+
+        &-selected,
+        &-selected:hover {
+            background: @brand-soft;
+            color: @brand-active;
+            font-weight: 600;
+        }
+    }
+
+    // 树里的箭头收敛一点
+    .ivu-tree-arrow {
+        flex: 0 0 18px;
+        width: 18px;
+        height: @row-height;
+        line-height: @row-height;
+        text-align: center;
+        font-size: 12px;
+        color: @ink-300;
+        transition: transform 0.16s ease;
+
+        &:hover {
+            color: @ink-500;
+        }
+    }
+
+    // 子级缩进: 用左侧细导轨表达层级, 比纯缩进更清楚
+    .ivu-tree-children {
+        flex: 0 0 100%;
+        padding-left: 10px;
+        margin-left: 8px;
+        border-left: 1px solid @line;
+    }
+
+    // 树节点内的操作按钮: 默认隐藏, hover 才出现
+    .node-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0;
+        float: right;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+
+        .ivu-btn {
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            border: none;
+            background: transparent;
+            color: @ink-400;
+            box-shadow: none;
+            font-size: 12px;
+
+            &:hover {
+                background: @ink-100;
+                color: @ink-700;
+            }
+
+            &.danger:hover {
+                background: fade(@danger, 12%);
+                color: @danger;
+            }
+        }
+    }
+
+    .ivu-tree-title-selected .node-actions {
+        opacity: 1;
+    }
+
+    .node-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+    }
+
+    .node-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        max-width: calc(100% - 46px);
+
+        .ivu-icon {
+            flex: 0 0 auto;
+            color: @ink-300;
+            font-size: 13px;
+        }
+
+        span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// key 列表面板

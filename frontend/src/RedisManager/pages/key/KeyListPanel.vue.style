@@ -1,0 +1,99 @@
+// key 列表: 检索框 + 虚拟滚动 + 加载更多
+.rdm-keylist {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 @keylist-width;
+    width: @keylist-width;
+    min-width: 0;
+    background: @surface;
+    border-right: 1px solid @line;
+
+    &__search {
+        position: relative;
+        flex: 0 0 auto;
+        padding: 8px 10px;
+        border-bottom: 1px solid @line;
+        background: @surface;
+
+        .ivu-input-wrapper {
+            display: block;
+        }
+
+        .ivu-input {
+            height: 30px;
+            padding-left: 32px;
+            background: @ink-50;
+            border-color: transparent;
+            border-radius: @radius-sm;
+            font-family: @font-mono;
+            font-size: 12px;
+            color: @ink-700;
+            transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+
+            &::placeholder {
+                color: @ink-300;
+            }
+
+            &:hover {
+                background: @ink-75;
+            }
+
+            &:focus {
+                background: @surface;
+                border-color: fade(@brand, 50%);
+                box-shadow: 0 0 0 3px @brand-soft;
+            }
+        }
+
+        // 放大镜固定在输入框左侧, 不占 clearable 的点击区
+        .search-icon {
+            position: absolute;
+            left: 22px;
+            top: 17px;
+            z-index: 3;
+            color: @ink-300;
+            font-size: 13px;
+            pointer-events: none;
+        }
+    }
+
+    // 列表与"加载更多"上下分区, 列表独占剩余高度
+    &__body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        flex-direction: column;
+        background: @surface-sunken;
+
+        > .virt-list {
+            flex: 1;
+            min-height: 0;
+        }
+    }
+
+    &__more {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        flex: 0 0 32px;
+        height: 32px;
+        border-top: 1px solid @line;
+        background: @surface;
+        color: @brand;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.14s ease;
+
+        .ivu-icon {
+            font-size: 13px;
+        }
+
+        &:hover {
+            background: @brand-soft;
+        }
+    }
+}
+
+// 工作区
