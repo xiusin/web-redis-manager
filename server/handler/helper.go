@@ -44,10 +44,12 @@ type commandHelp struct {
 }
 
 func CheckReadonly(readonly bool, modifyKey string) {
-	if readonly {
-		for _, key := range []string{"removekey", "removerow", "updatekey", "addkey", "flushDB", "renameKey", "command"} {
-			ThrowIf(modifyKey == key, "Cannot make modifications or add operations in read-only mode")
-		}
+	if !readonly {
+		return
+	}
+	// moveKey 会把数据搬走、pubsub 会往频道里发消息, 都属于写操作
+	for _, key := range []string{"removekey", "removerow", "updatekey", "addkey", "flushDB", "renameKey", "command", "moveKey", "pubsub"} {
+		ThrowIf(modifyKey == key, "Cannot make modifications or add operations in read-only mode")
 	}
 }
 

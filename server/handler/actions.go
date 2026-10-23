@@ -3,7 +3,9 @@ package handler
 import (
 	"encoding/gob"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
 	"reflect"
@@ -144,8 +146,8 @@ func RedisManagerRenameKey(data RequestData) string {
 	newKey := data["newKey"].(string)
 	ThrowIf(len(newKey) == 0, "new key is empty")
 
-	resp, _ := client.Do("EXISTS", newKey)
-	ThrowIf(resp.(int64) != 0, "new key already exists")
+	exists, _ := redis.Int64(client.Do("EXISTS", newKey))
+	ThrowIf(exists != 0, "新名称已存在")
 
 	_, err := client.Do("RENAME", key, newKey)
 	ThrowIf(err)
@@ -193,7 +195,6 @@ func RedisPubSub(data RequestData) string {
 			for {
 				message, err := client.Receive()
 				if err == nil {
-					fmt.Println(string(message.([]byte)), err)
 					switch v := message.(type) {
 					case redis.Message: //单个订阅subscribe
 						retData := map[string]string{
@@ -214,8 +215,8 @@ func RedisPubSub(data RequestData) string {
 						return
 					default:
 					}
-				} else {
-					fmt.Println(err)
+				} else if err != io.EOF {
+					logger.Warning(err)
 				}
 
 			}
@@ -270,14 +271,19 @@ func RedisManagerCommand(data RequestData) string {
 
 	err := json.Unmarshal([]byte(command.(string)), &commands)
 	ThrowIf(err)
+	ThrowIf(len(commands) == 0, "command empty!")
+
+	cmdName, ok := commands[0].(string)
+	ThrowIf(!ok, "命令格式错误")
 
 	var flags []interface{}
 	for _, v := range commands[1:] {
-		rightfulParam := strings.Replace(v.(string), "\"", "\\\"", -1)
+		// 参数不一定是字符串(用户可能写 SET k 1), 统一转成字符串再转义
+		rightfulParam := strings.Replace(fmt.Sprintf("%v", v), "\"", "\\\"", -1)
 		rightfulParam = strings.Replace(rightfulParam, "'", "\\'", -1)
 		flags = append(flags, rightfulParam)
 	}
-	val, err := conn.Do(commands[0].(string), flags...)
+	val, err := conn.Do(cmdName, flags...)
 	if err != nil {
 		return JSON(ResponseData{SuccessCode, SuccessMsg, fmt.Sprintf("(error) %s", err)})
 	}
@@ -312,7 +318,6 @@ func parseInterfaces(val []interface{}, target *string) {
 	strList, err := redis.ByteSlices(val, nil)
 	if err == nil {
 		for _, v := range strList {
-			fmt.Println(reflect.TypeOf(v))
 			i++
 			strs = append(strs, fmt.Sprintf("%d) \"%s\"", i, string(v)))
 		}
@@ -377,7 +382,12 @@ func RedisManagerRemoveConnection(data RequestData) string {
 		}
 	}
 	connectionList = configs
-	ThrowIf(writeConfigJSON())
+	if pool, ok := redisPools[id]; ok {
+		// 释放该连接的连接池, 否则被删连接仍占着 tcp 连接
+		_ = pool.Close()
+		delete(redisPools, id)
+	}
+	_ = writeConfigJSON()
 	return JSON(ResponseData{SuccessCode, SuccessMsg, nil})
 }
 
@@ -448,6 +458,196 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 	return client, key
 }
 
+// contentPageSize 内容分页大小, 与前端分页器保持一致
+const contentPageSize = 50
+
+func contentPage(data RequestData) int {
+	page := 1
+	if v, ok := data["current"]; ok {
+		if n := getFromInterfaceOrFloat64ToInt(v); n > 0 {
+			page = n
+		}
+	}
+	return page
+}
+
+// keyPageSize 单次拉取的 key 数量
+func keyPageSize(data RequestData) int {
+	size := 3000
+	if v, ok := data["size"]; ok {
+		if n := getFromInterfaceOrFloat64ToInt(v); n > 0 {
+			size = n
+		}
+	}
+	return size
+}
+
+// endIndex 计算 LRANGE 的结束下标, 超出范围时用 -1 表示末尾
+func endIndex(offset, size int, total int64) int {
+	end := offset + size - 1
+	if int64(end) >= total {
+		return -1
+	}
+	return end
+}
+
+// getKeyValue 按类型读取一页数据, 分页在服务端完成: 大 list/hash/zset 不再整包回传
+func getKeyValue(client redis.Conn, typeStr, key string, ttl int64, page, size int) RequestData {
+	if page < 1 {
+		page = 1
+	}
+	offset := (page - 1) * size
+	meta := func(total int64) RequestData {
+		return RequestData{"type": typeStr, "ttl": ttl, "count": total, "size": size, "current": page}
+	}
+	switch typeStr {
+	case "string":
+		val, err := redis.String(client.Do("GET", key))
+		ThrowIf(err)
+		return RequestData{"type": typeStr, "data": val, "ttl": ttl, "size": size, "current": 1}
+	case "list":
+		total, _ := redis.Int64(client.Do("LLEN", key))
+		val, err := redis.Strings(client.Do("LRANGE", key, offset, endIndex(offset, size, total)))
+		ThrowIf(err)
+		ret := meta(total)
+		ret["data"] = val
+		return ret
+	case "hash":
+		total, _ := redis.Int64(client.Do("HLEN", key))
+		vals, err := scanPairs(client, "HSCAN", key, offset, size)
+		ThrowIf(err)
+		ret := meta(total)
+		ret["data"] = vals
+		return ret
+	case "set":
+		total, _ := redis.Int64(client.Do("SCARD", key))
+		vals, err := scanValues(client, "SSCAN", key, offset, size)
+		ThrowIf(err)
+		ret := meta(total)
+		ret["data"] = vals
+		return ret
+	case "zset":
+		total, _ := redis.Int64(client.Do("ZCARD", key))
+		vals, err := scanPairs(client, "ZSCAN", key, offset, size)
+		ThrowIf(err)
+		var retData []map[string]string
+		// HSCAN/ZSCAN 返回扁平数组 [member, value, ...], 奇数位是值
+		for i, v := range vals {
+			if i%2 == 1 {
+				retData = append(retData, map[string]string{"value": vals[i-1], "score": v})
+			}
+		}
+		ret := meta(total)
+		ret["data"] = retData
+		return ret
+	case "stream":
+		total, _ := redis.Int64(client.Do("XLEN", key))
+		// XRANGE 只能从头往后取, 取到本页末尾后再按页切片
+		val, err := client.Do("XRANGE", key, "-", "+", "COUNT", offset+size)
+		ThrowIf(err)
+		var retData []map[string][]string
+		if vds, ok := val.([]interface{}); ok {
+			if offset < len(vds) {
+				if offset+size < len(vds) {
+					vds = vds[offset : offset+size]
+				} else {
+					vds = vds[offset:]
+				}
+			} else {
+				vds = nil
+			}
+			for _, v := range vds {
+				item := map[string][]string{}
+				pair := v.([]interface{})
+				xid := string(pair[0].([]byte))
+				item[xid] = []string{}
+				fv, _ := pair[1].([]interface{})
+				for _, v := range fv {
+					item[xid] = append(item[xid], string(v.([]byte)))
+				}
+				retData = append(retData, item)
+			}
+		}
+		ret := meta(total)
+		ret["data"] = retData
+		return ret
+	}
+	ThrowIf(true, "不支持的key类型: "+typeStr)
+	return nil
+}
+
+// scanOnce 执行一次 SCAN 族命令, 返回游标与扁平结果
+func scanOnce(client redis.Conn, cmd, key, cursor string, count int) (string, []string, error) {
+	repl, err := client.Do(cmd, key, cursor, "COUNT", count)
+	if err != nil {
+		return "0", nil, err
+	}
+	items, ok := repl.([]interface{})
+	if !ok || len(items) != 2 {
+		return "0", nil, errors.New("无法解析SCAN返回值")
+	}
+	next, err := redis.String(items[0], nil)
+	if err != nil {
+		return "0", nil, err
+	}
+	values, err := redis.Strings(items[1], nil)
+	return next, values, err
+}
+
+// scanValues 跳过 offset 个元素后取 size 个, 让 set 也能翻页
+func scanValues(client redis.Conn, cmd, key string, offset, size int) ([]string, error) {
+	cursor := "0"
+	skipped := 0
+	var picked []string
+	for {
+		next, values, err := scanOnce(client, cmd, key, cursor, size)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range values {
+			if skipped < offset {
+				skipped++
+				continue
+			}
+			picked = append(picked, v)
+			if len(picked) >= size {
+				return picked, nil
+			}
+		}
+		if next == "0" {
+			return picked, nil
+		}
+		cursor = next
+	}
+}
+
+// scanPairs hash / zset 的返回是扁平 [field, value, ...], 按一半计数才是元素个数
+func scanPairs(client redis.Conn, cmd, key string, offset, size int) ([]string, error) {
+	cursor := "0"
+	skipped := 0
+	var picked []string
+	for {
+		next, values, err := scanOnce(client, cmd, key, cursor, size)
+		if err != nil {
+			return nil, err
+		}
+		for i := 0; i+1 < len(values); i += 2 {
+			if skipped < offset {
+				skipped++
+				continue
+			}
+			picked = append(picked, values[i], values[i+1])
+			if len(picked)/2 >= size {
+				return picked, nil
+			}
+		}
+		if next == "0" {
+			return picked, nil
+		}
+		cursor = next
+	}
+}
+
 func RedisManagerConnectionServer(data RequestData) string {
 	client, _ := getRedisClient(data, false, false)
 	defer client.Close()
@@ -465,68 +665,20 @@ func RedisManagerConnectionServer(data RequestData) string {
 			return JSON(ResponseData{5001, FailedMsg, nil})
 		}
 		ttl, _ := redis.Int64(client.Do("TTL", key))
-		// size 需与前端分页大小一致, 否则前端只能翻到第一页
-		size := 1000
-		switch typeStr {
-		case "list": // 读取总长度
-			llen, _ := redis.Int64(client.Do("LLEN", key))
-			val, err := redis.Strings(client.Do("LRANGE", key, 0, size))
-			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": val, "ttl": ttl, "count": llen, "size": size, "current": 1}})
-		case "set":
-			llen, _ := redis.Int64(client.Do("SCARD", key))
-			repl, err := client.Do("SSCAN", key, 0, "COUNT", size)
-			ThrowIf(err)
-			keys, err := redis.Strings(repl.([]interface{})[1], nil)
-			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": size, "current": 1}})
-		case "stream":
-			llen, _ := redis.Int64(client.Do("XLEN", key))
-			val, err := client.Do("XRANGE", key, "-", "+", "COUNT", size)
-			ThrowIf(err)
-			vds := val.([]interface{})
-			var retData []map[string][]string
-			for _, v := range vds {
-				item := map[string][]string{}
-				v := v.([]interface{})
-				xid := string(v[0].([]byte))
-				item[xid] = []string{}
-				fv := v[1].([]interface{})
-				for _, v := range fv {
-					item[xid] = append(item[xid], string(v.([]byte)))
-				}
-				retData = append(retData, item)
-			}
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": size, "current": 1}})
-		case "zset":
-			llen, _ := redis.Int64(client.Do("ZCARD", key))
-			repl, err := client.Do("ZSCAN", key, 0, "COUNT", size)
-			ThrowIf(err)
-			values, err := redis.Strings(repl.([]interface{})[1], nil)
-			ThrowIf(err)
-
-			var retData []map[string]string
-			for i, v := range values {
-				if i%2 == 1 {
-					retData = append(retData, map[string]string{"value": values[i-1], "score": v})
-				}
-			}
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": retData, "ttl": ttl, "count": llen, "size": size, "current": 1}})
-		case "string":
-			val, err := redis.String(client.Do("GET", key))
-			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": val, "ttl": ttl}})
-		case "hash":
-			llen, _ := redis.Int64(client.Do("HLEN", key))
-			repl, err := client.Do("HSCAN", key, 0, "COUNT", size)
-			ThrowIf(err)
-			keys, err := redis.StringMap(repl.([]interface{})[1], nil)
-			ThrowIf(err)
-			return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{"type": typeStr, "data": keys, "ttl": ttl, "count": llen, "size": size, "current": 1}})
-		}
+		// size 必须与前端分页器的 page-size 一致, 否则翻页会错位/翻不到第二页
+		size := contentPageSize
+		current := contentPage(data)
+		return JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size)})
 	case "dblist":
+		// 先向服务端确认库数量: 默认 16, 可通过 databases 配置扩展
+		dbCount := 16
+		if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
+			if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 {
+				dbCount = n
+			}
+		}
 		var dbs []int
-		for i := 0; i < 20; i++ {
+		for i := 0; i < dbCount; i++ {
 			if _, err := client.Do("SELECT", i); err != nil {
 				break
 			}
@@ -542,40 +694,44 @@ func RedisManagerConnectionServer(data RequestData) string {
 		if v, ok := data["cursor"].(string); ok && v != "" {
 			cursor = v
 		}
-		size := 3000
-		if v, ok := data["size"]; ok {
-			switch n := v.(type) {
-			case float64:
-				if int(n) > 0 {
-					size = int(n)
-				}
-			case string:
-				if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
-					size = parsed
-				}
-			}
-		}
+		size := keyPageSize(data)
 		var resKeys = map[string][]string{}
 
 		filter := "*"
 		if v, ok := data["filter"].(string); ok && v != "" {
+			// 老前端传的是裸匹配串, 这里补上通配符: 用户输入 user:* 或 user 都能命中
+			if !strings.ContainsAny(v, "*?[") {
+				v = "*" + v + "*"
+			}
 			filter = v
 		}
 
-		repl, err := client.Do("SCAN", cursor, "MATCH", filter, "COUNT", size)
-		if err != nil {
-			return JSON(ResponseData{FailedCode, err.Error(), nil})
-		}
-		nextCur := string(repl.([]interface{})[0].([]byte))
-		keys, err := redis.Strings(repl.([]interface{})[1], nil)
-		if err != nil {
-			return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
-		}
-		for _, v := range keys {
-			resKeys[v] = append(resKeys[v], v)
+		// SCAN 的 COUNT 只是提示值, 单次可能吐出远超 size 的 key;
+		// 循环扫描直到攒够 size 条或游标归零, 保证"加载更多"的进度是真实递增的
+		nextCur := cursor
+		for {
+			repl, err := client.Do("SCAN", nextCur, "MATCH", filter, "COUNT", size)
+			if err != nil {
+				return JSON(ResponseData{FailedCode, err.Error(), nil})
+			}
+			nextCur = string(repl.([]interface{})[0].([]byte))
+			keys, err := redis.Strings(repl.([]interface{})[1], nil)
+			if err != nil {
+				return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
+			}
+			for _, v := range keys {
+				resKeys[v] = append(resKeys[v], v)
+			}
+			if nextCur == "0" || len(resKeys) >= size {
+				break
+			}
 		}
 
+		// DBSIZE 是整库数量; 带过滤时按已扫到的数量作为规模参考
 		total, _ := redis.Int(client.Do("DBSIZE"))
+		if filter != "*" {
+			total = len(resKeys)
+		}
 		return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{
 			"keys": resKeys, "cursor": nextCur, "size": size, "count": total,
 		}})
