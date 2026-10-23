@@ -938,6 +938,12 @@
         overflow: hidden;
         background: @surface;
 
+        // 选中行底色跟着数据走(row-class-name), 不依赖 iView 的行号高亮:
+        // 翻页/检索后行号会重排, 行号高亮会指到另一条数据上
+        .ivu-table-row.rdm-row--active td {
+            background: @brand-soft;
+        }
+
         // 表格走紧凑密度: 32px 行高, 表头加粗但不喊
         .ivu-table {
             font-size: 12.5px;
@@ -1571,8 +1577,9 @@
                             <div v-else class="rdm-split">
                                 <div class="rdm-split__main">
                                     <div class="rdm-tablewrap">
-                                        <Table :highlightRow="true" @on-row-click="getRowData" ref="currentRowTable"
-                                            :columns="getColumns(data.type)"
+                                        <Table :highlightRow="false" @on-row-click="(row, index) => getRowData(row, index, key, data)"
+                                            ref="currentRowTable" :columns="getColumns(data.type)"
+                                            :row-class-name="rowClassName"
                                             :data="formatItem(data.type, data.data, data.current, key)" />
                                     </div>
                                     <!-- 选中行的完整内容编辑区 -->
@@ -1612,14 +1619,19 @@
                                             <Icon type="md-funnel" />
                                         </div>
                                         <div class="stack">
-                                            <Input placeholder="在本页结果中搜索..." v-model="searchKey"
-                                                @on-change="onSearchChange(key)" clearable />
+                                            <Input placeholder="检索内容, 回车或停顿即生效" v-model="searchKey"
+                                                @on-enter="applySearch(key)" @on-change="onSearchChange(key)" clearable />
                                             <Page v-if="data.count > 0" :current="data.current" :page-size="pageSize"
                                                 :total="data.count" :transfer="true"
                                                 @on-change="(page) => changePage(page, data, key)" simple
                                                 style="text-align:center" />
                                             <span class="page-hint">
-                                                第 {{ data.current || 1 }} 页 · 共 {{ Math.max(1, Math.ceil((data.count || 0) / pageSize)) }} 页
+                                                <template v-if="searchKey">
+                                                    匹配 {{ data.count || 0 }} 条 · 第 {{ data.current || 1 }} / {{ Math.max(1, Math.ceil((data.count || 0) / pageSize)) }} 页
+                                                </template>
+                                                <template v-else>
+                                                    第 {{ data.current || 1 }} 页 · 共 {{ Math.max(1, Math.ceil((data.count || 0) / pageSize)) }} 页
+                                                </template>
                                             </span>
                                         </div>
                                     </div>
@@ -2039,20 +2051,20 @@ export default {
             moveKey: { db: -1, modal: false, key: '' },
             pubsubReconnectTimer: null, // websocket 重连定时器
             keyLoadSeq: 0, // key 列表请求序号, 用于丢弃过期响应
+            contentPages: {}, // 每个 key 的翻页游标 { anchor, history }, 集合靠锚点翻页
+            contentLoadSeq: 0, // 集合翻页请求序号
+            searchTimers: {}, // 检索输入去抖
+            keyFilterTimer: null,
+            searchApplied: {}, // 已生效的检索词, 用于判断是否需要重置到第一页
             pubsubRetry: 0,
             pubsubSubscribedId: '' // 已在 websocket 上订阅的连接 id
         }
     },
     computed: {
-        // 本地过滤 key 列表: 输入即筛, 不必每次回车打后端
         filteredKeys() {
-            const filter = (this.keyFilter || '').trim().toLowerCase()
-            if (filter === '') return this.keysList
-            const list = []
-            for (let i = 0; i < this.keysList.length; i++) {
-                if (this.keysList[i].toLowerCase().indexOf(filter) > -1) list.push(this.keysList[i])
-            }
-            return list
+            // key 列表已在服务端按 MATCH 过滤并分页, 这里不再二次过滤:
+            // 本地再筛一遍会让"加载更多"的进度和实际展示对不上
+            return this.keysList
         }
     },
     mounted() {
@@ -2115,9 +2127,34 @@ export default {
             this.currentSelectRowData = {}
             this.loadKeyPage(key, page)
         },
-        // 按页拉取集合内容: 分页在服务端完成, 不用把整个 list/hash 搬到浏览器
-        loadKeyPage(key, page) {
+        // 每页的翻页游标保存在 contentPages[key] 里。
+        // SCAN 族的结果是无序随机的, 不能用"跳过前 N 个"来翻页(会重复/漏数据),
+        // 所以翻下一页靠锚点(上一页最后一条), 翻上一页靠回退历史游标。
+        contentPager(key) {
+            if (!this.contentPages[key]) {
+                this.$set(this.contentPages, key, { history: [] })
+            }
+            return this.contentPages[key]
+        },
+        resetContentPager(key) {
+            this.$set(this.contentPages, key, { history: [] })
+        },
+        // 按页拉取集合内容: 分页与检索都在服务端完成, 不用把整个 list/hash 搬到浏览器
+        loadKeyPage(key, page, opts) {
             if (!key) return
+            const options = opts || {}
+            const data = this.tabs[this.getTabsKey()] && this.tabs[this.getTabsKey()].keys[key]
+            const curPage = (data && data.current) || 1
+            const pager = this.contentPager(key)
+            let anchor = ''
+            if (options.anchor !== undefined) {
+                anchor = options.anchor
+            } else if (page > 1) {
+                // 下一页: 上一页返回的锚点; 上一页: 历史里记录的锚点
+                anchor = page === curPage + 1
+                    ? ((data && data.anchor) || '')
+                    : (pager.history[page - 2] || '')
+            }
             this.keyLoading = true
             this.currentLoadingKey = key
             Api.connectionServer({
@@ -2125,7 +2162,10 @@ export default {
                 index: this.currentDbIndex,
                 action: 'get_value',
                 key: key,
-                current: page
+                current: page,
+                search: this.searchKey,
+                anchor: anchor,
+                anchorKey: key
             }, (res) => {
                 this.keyLoading = false
                 if (res.status === 5000) {
@@ -2139,9 +2179,35 @@ export default {
                 if (!this.tabs[this.getTabsKey()]) {
                     this.$set(this.tabs, this.getTabsKey(), { keys: {} })
                 }
-                this.$set(this.tabs[this.getTabsKey()].keys, key, res.data)
-                this.invalidateCache(key)
+                const fresh = res.data || {}
+                // 服务端可能因为数据变少回落了页码, 以它返回的为准
+                fresh.current = fresh.current || page
+                if (page > curPage) {
+                    pager.history.push(anchor)
+                } else if (page < curPage) {
+                    pager.history.pop()
+                }
+                // 翻页是连点的常见场景, 用序号丢掉过期响应
+                const seq = ++this.contentLoadSeq
+                this.$nextTick(() => {
+                    if (seq !== this.contentLoadSeq) return
+                    this.$set(this.tabs[this.getTabsKey()].keys, key, fresh)
+                    this.invalidateCache(key)
+                })
             })
+        },
+        // 检索: 命中结果由服务端全量计算, 前端只管展示总数与分页
+        applySearch(key) {
+            this.resetContentPager(key)
+            this.loadKeyPage(key, 1, { anchor: '' })
+        },
+        onSearchChange(key) {
+            if (this.searchTimers[key]) window.clearTimeout(this.searchTimers[key])
+            // 输入停顿再打后端, 避免每敲一个字符发一次全量扫描
+            this.searchTimers[key] = window.setTimeout(() => {
+                this.searchTimers[key] = null
+                this.applySearch(key)
+            }, 320)
         },
         showMoveKeyModal(key) {
             this.moveKey.modal = true
@@ -2457,27 +2523,55 @@ export default {
                 }
             }
         },
-        getRowData(data, index) {
+        getRowData(data, index, key, tabData) {
             let fullValue = typeof data.fullValue === 'object' ? data.fullValue.value : data.fullValue
             fullValue = Array.isArray(data.fullValue) ? data.fullValue.join('\n') : data.fullValue
+            // 选中行不能按下标记: 翻页/检索后下标对应的已经是另一条数据,
+            // 删除和修改就会作用到看不见的那一行上
             this.currentSelectRowData = {
                 value: fullValue,
                 key: data.key,
                 oldValue: fullValue,
-                index: index
+                index: index,
+                rowKey: data.key, // hash/stream 的 field/id, zset 的分数
+                score: data.key, // zset 原有分值, 修改时用
+                tabKey: key,
+                type: (tabData && tabData.type) || '',
+                page: (tabData && tabData.current) || 1
             }
         },
+        // 选中行的底色跟着数据走, 而不是跟着行号走
+        rowClassName(row) {
+            const sel = this.currentSelectRowData
+            if (!sel || !sel.tabKey) return ''
+            if (sel.tabKey !== this.currentKey) return ''
+            if (sel.rowKey !== undefined && sel.rowKey !== null) {
+                return String(row.key) === String(sel.rowKey) ? 'rdm-row--active' : ''
+            }
+            return row.value === sel.value ? 'rdm-row--active' : ''
+        },
         removeRow(key, data) {
-            if (!this.currentSelectRowData || !this.currentSelectRowData.key) {
+            const row = this.currentSelectRowData
+            if (!row || !row.key) {
                 this.$Message.error('请先在表格中选择一行')
                 return
             }
             this.buttonLoading = true
-            let delKey = data.type === 'hash' || data.type === 'stream' ? this.currentSelectRowData.key : this.currentSelectRowData.value
+            const type = data.type
+            // hash/stream 靠 field/id 定位, 其余类型靠值本身
+            let delValue
+            if (type === 'hash' || type === 'stream') {
+                delValue = row.rowKey
+            } else if (type === 'zset') {
+                delValue = row.value
+            } else {
+                delValue = row.oldValue
+            }
             Api.removeRow({
                 key: key,
-                data: delKey,
-                type: data.type,
+                data: delValue,
+                rowkey: row.rowKey,
+                type: type,
                 id: this.currentConnectionId,
                 index: this.currentDbIndex
             }, (res) => {
@@ -2486,46 +2580,27 @@ export default {
                     this.$Message.error(res.msg)
                     return
                 }
-                const row = this.currentSelectRowData
-                const rows = data.data || []
-                let tmp = []
-                let isremove = false
-                if (data.type === 'hash' || data.type === 'list' || data.type === 'set') {
-                    for (let i = 0; i < rows.length; i++) {
-                        if (!isremove && rows[i] === row.value) {
-                            isremove = true
-                            continue
-                        }
-                        tmp.push(rows[i])
-                    }
-                    data.data = tmp
-                } else if (data.type === 'zset') {
-                    for (let i = 0; i < rows.length; i++) {
-                        if (!isremove && String(rows[i].score) === String(row.key) && rows[i].value === row.value) {
-                            isremove = true
-                            continue
-                        }
-                        tmp.push(rows[i])
-                    }
-                    data.data = tmp
-                } else if (data.type === 'stream') {
-                    for (let i = 0; i < rows.length; i++) {
-                        // stream 的一条记录形如 { "<id>": [f, v, ...] }, 靠 id 比对
-                        if (!isremove && Object.prototype.hasOwnProperty.call(rows[i], row.key)) {
-                            isremove = true
-                            continue
-                        }
-                        tmp.push(rows[i])
-                    }
-                    data.data = tmp
-                }
-                // set / zset 是真的删了; list 用 LREM 只移除一个匹配元素; hash 用 HDEL
-                if (isremove || data.type === 'hash') {
-                    data.count = Math.max(0, (data.count || 0) - 1)
-                }
                 this.currentSelectRowData = {}
-                this.invalidateCache(key)
+                this.$Message.success(res.msg)
+                // 不在本地摘数据: 删掉一条后这一页的补位、总数、命中数都要服务端重算,
+                // 本地拼出来的列表和真实数据一定会走偏
+                const page = (data && data.current) || 1
+                this.reloadContentPage(key, data, type, page)
             })
+        },
+        // 数据变更后重新拉当前页; 命中变少导致页码越界时, 退到最后一页
+        reloadContentPage(key, data, type, page) {
+            const curTotal = (data && data.count) || 0
+            let target = page
+            if (type && curTotal > 0) {
+                const guess = Math.max(0, curTotal - 1)
+                const last = Math.max(1, Math.ceil(guess / this.pageSize))
+                if (target > last) target = last
+            }
+            if (target !== ((data && data.current) || 1)) {
+                this.resetContentPager(key)
+            }
+            this.loadKeyPage(key, target)
         },
         addRow(key, data) {
             this.addRowModal = true
@@ -2542,11 +2617,13 @@ export default {
         // 行内容 / TTL / 增行的写操作: 先落库, 成功后再动本地状态。
         // 之前是"先改内存再请求", 服务端一报错(只读、字段冲突、类型不支持)界面就和真实数据对不上。
         updateValue(key, data, action) {
-            let type = data.type || (data.data && data.data.type)
-            let rowIndex = null
+            const type = data.type || (data.data && data.data.type)
+            const selectRow = this.currentSelectRowData
             let newRowValue = data.newRowValue
             let newRowKey = data.newRowKey
-            const selectRow = this.currentSelectRowData
+            let rowKey = null // hash 的 field
+            let score = null // zset 的分值
+            let oldScore = null
 
             if (action === 'ttl') {
                 const ttl = Number(data.ttl)
@@ -2565,39 +2642,52 @@ export default {
                     this.$Message.error('Stream 类型不支持修改')
                     return
                 }
-                rowIndex = selectRow.index
-                newRowKey = selectRow.key
-                newRowValue = selectRow.value
-                if (!newRowValue) {
-                    this.$Message.error('请设置要操作 Key / Value')
+                if (!selectRow.value && selectRow.value !== '') {
+                    this.$Message.error('请设置要修改的内容')
                     return
                 }
-                // set / zset 是靠"删旧值再写新值"实现的, 旧值必须一起带上
-                if (type === 'set' || type === 'zset') {
-                    rowIndex = selectRow.oldValue
+                newRowValue = selectRow.value
+                if (type === 'hash') {
+                    rowKey = selectRow.rowKey
+                } else if (type === 'zset') {
+                    // zset 行的 key 是分值: 修改时成员不变, 分值以选中的原值为准
+                    rowKey = selectRow.value
+                    score = selectRow.rowKey
+                    oldScore = selectRow.rowKey
+                } else if (type === 'set') {
+                    // set 靠"删旧值再写新值"实现, 旧值必须一起带上
+                    rowKey = selectRow.oldValue
+                } else if (type === 'list') {
+                    rowKey = selectRow.index
                 }
             }
 
             if (action === 'addrow') {
                 const rows = (data.data && data.data.data) || []
                 if (type === 'zset') {
-                    if (!newRowKey && newRowKey !== 0) {
-                        this.$Message.error('请填写分值')
+                    if (newRowKey === '' || newRowKey === null || newRowKey === undefined || isNaN(Number(newRowKey))) {
+                        this.$Message.error('请填写分值, 只能是数字')
                         return
                     }
                     for (let i = 0; i < rows.length; i++) {
                         if (String(rows[i].value) === String(data.newRowValue)) {
-                            this.$Message.error('该分值下已存在相同的值')
+                            this.$Message.error('已存在相同的值')
                             return
                         }
                     }
-                    rowIndex = Number(newRowKey)
-                } else if (type === 'hash' && !newRowKey) {
-                    this.$Message.error('请填写 field 名称')
-                    return
-                } else if (type === 'stream' && data.newRowValue.split('\n').length % 2 === 1) {
-                    this.$Message.error('Stream 的字段与值必须成对填写')
-                    return
+                    score = String(newRowKey)
+                } else if (type === 'hash') {
+                    if (!newRowKey) {
+                        this.$Message.error('请填写 field 名称')
+                        return
+                    }
+                    rowKey = newRowKey
+                } else if (type === 'stream') {
+                    if (data.newRowValue.split('\n').length % 2 === 1) {
+                        this.$Message.error('Stream 的字段与值必须成对填写')
+                        return
+                    }
+                    score = newRowKey
                 }
             }
 
@@ -2608,8 +2698,8 @@ export default {
                 type: type,
                 ttl: Number(data.ttl),
                 action: action,
-                rowkey: type === 'hash' ? newRowKey : rowIndex,
-                score: newRowKey,
+                rowkey: type === 'list' ? rowKey : (rowKey || oldScore),
+                score: score,
                 id: this.currentConnectionId,
                 index: this.currentDbIndex
             }, (res) => {
@@ -2625,28 +2715,22 @@ export default {
                     // 工具条上的 TTL 是本地值, 落库成功后要同步, 否则还显示旧值
                     this.$set(data, 'ttl', Number(data.ttl))
                 }
-                if (action === 'addrow') {
-                    const rows = (data.data && data.data.data) || []
-                    if (type === 'hash') {
-                        this.$set(data.data.data, newRowKey, data.newRowValue)
-                    } else if (type === 'zset') {
-                        rows.push({ 'score': String(newRowKey), 'value': data.newRowValue })
-                    } else if (type === 'stream') {
-                        const item = {}
-                        item[res.data.id] = data.newRowValue.split('\n')
-                        rows.push(item)
-                    } else {
-                        rows.push(data.newRowValue)
-                    }
-                    data.count = (data.count || 0) + 1
-                    // 新行落在末页, 跳到末页让用户直接看到结果
-                    const lastPage = Math.max(1, Math.ceil((data.count || 1) / this.pageSize))
-                    if (lastPage !== data.current) {
-                        this.changePage(lastPage, data, key)
-                    }
+                if (action === 'value') {
+                    this.invalidateCache(key)
+                    return
                 }
-                // 数据已变, 解析缓存必须失效
-                this.invalidateCache(key)
+                this.currentSelectRowData = {}
+                const page = (data && data.current) || 1
+                if (action === 'addrow') {
+                    // 新行落在末页, 跳过去让用户直接看到结果
+                    const expect = (data.count || 0) + 1
+                    const lastPage = Math.max(1, Math.ceil(expect / this.pageSize))
+                    this.resetContentPager(key)
+                    this.loadKeyPage(key, lastPage)
+                    return
+                }
+                // 修改后重新拉当前页: 检索命中集合可能变化, 本地拼的数据一定会走偏
+                this.reloadContentPage(key, data, type, page)
             })
         },
         removeKey(key, callback, tips) {
@@ -2687,11 +2771,17 @@ export default {
         },
         flushKey(key) {
             this.buttonLoading = true
+            const tab = this.tabs[this.getTabsKey()]
+            const cur = (tab && tab.keys && tab.keys[key]) || {}
             Api.connectionServer({
                 id: this.currentConnectionId,  // 连接数
                 index: this.currentDbIndex,
                 action: 'get_value',
-                key: key
+                key: key,
+                current: cur.current || 1,
+                search: this.searchKey,
+                anchor: cur.anchor || '',
+                anchorKey: key
             }, (res) => {
                 this.buttonLoading = false
                 if (res.status === 5000) {
@@ -2725,6 +2815,7 @@ export default {
             }
             this.keyCache = {}
             this.searchCacheFlag = {}
+            this.contentPages = {}
             this.currentSelectRowData = {}
             this.activeKeyIndex = -1
             this.currentKey = ''
@@ -2815,9 +2906,8 @@ export default {
             if (!page) page = 1
             const cacheKey = key + '|' + type + '|' + page + '|' + (this.searchCacheFlag[key] || 0) + '|' + this.searchKey
             if (this.keyCache[cacheKey]) return this.keyCache[cacheKey]
-            const search = this.searchKey
+            // 检索已在服务端完成, 这里只做行数据整形 + 截断展示, 不再二次过滤
             const strlen = 80
-            const hit = (text) => !search || String(text).indexOf(search) > -1
             const clip = (text) => (text.length > strlen ? text.substr(0, strlen) + '...' : text)
             let res = []
             switch (type) {
@@ -2826,7 +2916,6 @@ export default {
                     for (let i = 0; i + 1 < data.length; i += 2) {
                         const field = data[i]
                         const value = data[i + 1]
-                        if (!hit(field) && !hit(value)) continue
                         res.push({ key: field, value: clip(value), fullValue: value })
                     }
                     break
@@ -2834,29 +2923,22 @@ export default {
                     data.forEach((item) => {
                         Object.keys(item).forEach((id) => {
                             const fields = item[id] || []
-                            if (!hit(id) && !hit(fields.join(' '))) return
                             res.push({ key: id, value: fields.join(' '), fullValue: fields })
                         })
                     })
                     break
                 case 'zset':
                     data.forEach((item) => {
-                        if (!hit(item.score) && !hit(item.value)) return
                         res.push({ key: item.score, value: clip(item.value), fullValue: item })
                     })
                     break
                 default:
                     data.forEach((item) => {
-                        if (!hit(item)) return
                         res.push({ value: clip(item), fullValue: item })
                     })
             }
             this.$set(this.keyCache, cacheKey, res)
             return res
-        },
-        onSearchChange(key) {
-            this.currentSelectRowData = {}
-            this.invalidateCache(key)
         },
         // 数据变化后递增版本号, 让该 key 的解析缓存自动失效;
         // 顺手清掉这个 key 的历史缓存, 否则 keyCache 只涨不落
@@ -3276,8 +3358,12 @@ export default {
             this.loadKeysPage(this.currentDbNode.node, this.keyCursor, true)
         },
         onKeyFilterChange() {
-            // 本地已能过滤, 仅在清空过滤时重新拉一次全量
-            if (this.keyFilter === '') this.reloadKeys()
+            // key 过滤走服务端 MATCH: 本地只筛已加载的那一页, 大库下等于没筛
+            if (this.keyFilterTimer) window.clearTimeout(this.keyFilterTimer)
+            this.keyFilterTimer = window.setTimeout(() => {
+                this.keyFilterTimer = null
+                this.reloadKeys()
+            }, 320)
         },
         reloadKeys() {
             if (!this.currentDbNode) return
@@ -3285,6 +3371,7 @@ export default {
             this.keyCache = {}
             this.activeKeyIndex = -1
             this.keysList = []
+            this.keyCursor = '0'
             this.loadKeysPage(item, '0')
         },
         // 刷新 DB 节点标题里的 key 数量: "DB0 (12)" -> "DB0 (88)"
@@ -3499,8 +3586,13 @@ export default {
         }
     },
     watch: {
-        // tab 切换后 CodeMirror 需要重新测量, 否则宽高还是隐藏时的旧值
-        currentKey() {
+        // tab 切换后 CodeMirror 需要重新测量, 否则宽高还是隐藏时的旧值;
+        // 检索词是按 key 独立的, 切 key 时清掉, 否则新 key 一打开就是"空列表"
+        currentKey(newKey, oldKey) {
+            if (newKey !== oldKey) {
+                this.searchKey = ''
+                this.currentSelectRowData = {}
+            }
             this.$nextTick(this.refreshEditors)
         },
         // 切换连接/DB 时重置左侧 key 列表与选中态, 避免残留上一个库的数据
