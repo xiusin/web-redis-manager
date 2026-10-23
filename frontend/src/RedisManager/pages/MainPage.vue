@@ -1,416 +1,1377 @@
-<style scoped>
-.layout {
-    border: 0px solid #d7dde4;
-    background: #f5f7f9;
-    position: relative;
-    border-radius: 0px;
-    overflow: hidden;
-    height: 100%;
-}
-</style>
-<style>
-.ivu-switch,
-.ivu-switch:after,
-.ivu-message-notice-content,
-.ivu-radio-group-button .ivu-radio-wrapper:first-child,
-.ivu-radio-group-button .ivu-radio-wrapper:last-child,
-.ivu-alert,
-.ivu-btn,
-.ivu-btn-small,
-.ivu-input,
-.ivu-card,
-.ivu-input-group-append,
-.ivu-input-group-prepend,
-.ivu-modal-content,
-.ivu-tabs.ivu-tabs-card>.ivu-tabs-bar .ivu-tabs-tab {
-    border-radius: 0;
-}
+<style lang="less" rel="stylesheet/less">
+    @import '../theme.less';
 
-.ivu-layout {
-    height: 100%;
-}
+    // ---------------- 整体骨架 ----------------
+    .rdm {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        background: @app-bg;
+    }
 
-.header {
-    display: none;
-}
+    // ---------------- 顶栏 ----------------
+    .rdm-topbar {
+        display: flex;
+        align-items: center;
+        height: @topbar-height;
+        flex: 0 0 @topbar-height;
+        padding: 0 16px;
+        background: @ink-900;
+        color: #fff;
 
-.ivu-tabs-nav-container {
-    font-size: 12px;
-}
+        &__brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 210px;
+        }
 
-.ivu-tabs-nav .ivu-tabs-tab-active {
-    outline: none;
-}
+        &__logo {
+            width: 26px;
+            height: 26px;
+            filter: drop-shadow(0 2px 6px rgba(198, 48, 43, 0.55));
+        }
+
+        &__name {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+
+        &__ver {
+            padding: 1px 6px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.12);
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 10px;
+            line-height: 16px;
+        }
+
+        &__actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: 8px;
+        }
+
+        &__spacer {
+            flex: 1;
+        }
+
+        &__context {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.07);
+            color: rgba(255, 255, 255, 0.86);
+            font-size: 12px;
+            max-width: 380px;
+
+            .ivu-icon {
+                color: #6fe3a8;
+                font-size: 13px;
+            }
+
+            .ctx-name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .ctx-db {
+                color: rgba(255, 255, 255, 0.5);
+                font-family: @font-mono;
+                font-size: 11px;
+            }
+        }
+    }
+
+    .rdm-ghost-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 11px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: @radius-sm;
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(255, 255, 255, 0.82);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+        .ivu-icon {
+            font-size: 14px;
+        }
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.3);
+            color: #fff;
+        }
+
+        &.is-primary {
+            background: @brand;
+            border-color: @brand;
+            color: #fff;
+
+            &:hover {
+                background: @brand-hover;
+                border-color: @brand-hover;
+            }
+        }
+
+        &.is-accent {
+            background: rgba(47, 107, 255, 0.18);
+            border-color: rgba(84, 134, 255, 0.45);
+            color: #cddcff;
+        }
+    }
+
+    // ---------------- 主体三栏 ----------------
+    .rdm-body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .rdm-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: @quickbar-height;
+        padding: 0 12px;
+        border-bottom: 1px solid @ink-100;
+
+        .title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: @ink-500;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+
+            .ivu-icon {
+                color: @ink-300;
+                font-size: 14px;
+            }
+        }
+
+        .meta {
+            color: @ink-300;
+            font-family: @font-mono;
+            font-size: 11px;
+        }
+    }
+
+    // 侧边连接树
+    .rdm-sidebar {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 @sidebar-width;
+        width: @sidebar-width;
+        background: @surface;
+        border-right: 1px solid @ink-100;
+
+        &__scroll {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 6px 0 16px;
+        }
+
+        &__empty {
+            padding: 40px 16px;
+            text-align: center;
+            color: @ink-300;
+            font-size: 12px;
+            line-height: 1.8;
+
+            .ivu-icon {
+                display: block;
+                margin-bottom: 6px;
+                font-size: 22px;
+                color: @ink-200;
+            }
+        }
+
+        &__footer {
+            padding: 10px 12px;
+            border-top: 1px solid @ink-100;
+        }
+    }
+
+    .rdm-tree {
+        .ivu-tree {
+            font-size: 13px;
+        }
+
+        .ivu-tree ul {
+            font-size: 13px;
+        }
+
+        .ivu-tree li {
+            margin: 1px 0;
+        }
+
+        .ivu-tree-title {
+            display: inline-block;
+            width: calc(100% - 4px);
+            padding: 0;
+            border-radius: @radius-sm;
+            color: @ink-600;
+            line-height: 28px;
+            transition: background-color 0.12s ease, color 0.12s ease;
+
+            &:hover {
+                background: @ink-50;
+                color: @ink-900;
+            }
+
+            &-selected,
+            &-selected:hover {
+                background: @brand-soft;
+                color: @brand;
+                font-weight: 500;
+            }
+        }
+
+        // 树节点内的操作按钮: 默认隐藏, hover 才出现
+        .node-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            float: right;
+            margin-right: 2px;
+            opacity: 0;
+            transition: opacity 0.12s ease;
+
+            .ivu-btn {
+                width: 20px;
+                height: 20px;
+                padding: 0;
+                border: none;
+                background: transparent;
+                color: @ink-400;
+                box-shadow: none;
+                font-size: 13px;
+
+                &:hover {
+                    background: @ink-100;
+                    color: @ink-700;
+                }
+
+                &.danger:hover {
+                    background: fade(@danger, 12%);
+                    color: @danger;
+                }
+            }
+        }
+
+        .ivu-tree-title:hover .node-actions,
+        .ivu-tree-title-selected .node-actions {
+            opacity: 1;
+        }
+
+        .node-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: calc(100% - 52px);
+            vertical-align: middle;
+
+            .ivu-icon {
+                color: @ink-300;
+                font-size: 14px;
+            }
+
+            span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+    }
+
+    // key 列表面板
+    .rdm-keylist {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 @keylist-width;
+        width: @keylist-width;
+        background: @surface;
+        border-right: 1px solid @ink-100;
+
+        &__search {
+            padding: 10px 12px;
+            border-bottom: 1px solid @ink-100;
+
+            .ivu-input-wrapper {
+                display: block;
+            }
+
+            .ivu-input {
+                height: 30px;
+                background: @ink-50;
+                border-color: transparent;
+                font-family: @font-mono;
+                font-size: 12px;
+
+                &:focus {
+                    background: @surface;
+                    border-color: fade(@brand, 45%);
+                }
+            }
+        }
+
+        &__body {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            flex-direction: column;
+        }
+
+        &__more {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            height: 30px;
+            flex: 0 0 30px;
+            border-top: 1px solid @ink-100;
+            color: @brand;
+            font-size: 12px;
+            cursor: pointer;
+
+            &:hover {
+                background: @brand-soft;
+            }
+        }
+    }
+
+    // 工作区
+    .rdm-workspace {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        background: @surface;
+    }
+
+    .rdm-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: @quickbar-height;
+        flex: 0 0 @quickbar-height;
+        padding: 0 12px;
+        border-bottom: 1px solid @ink-100;
+        background: @surface;
+
+        &__key {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex: 1;
+
+            .key-text {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-family: @font-mono;
+                font-size: 12px;
+                color: @ink-700;
+            }
+        }
+
+        &__spacer {
+            flex: 1;
+        }
+    }
+
+    .rdm-tag {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: @radius-sm;
+        font-family: @font-mono;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        flex: 0 0 auto;
+
+        &--string { background: fade(@info, 12%); color: darken(@info, 8%); }
+        &--hash { background: fade(@brand, 12%); color: @brand; }
+        &--list { background: fade(@warning, 14%); color: darken(@warning, 12%); }
+        &--set { background: fade(@success, 14%); color: darken(@success, 8%); }
+        &--zset { background: fade(@danger, 12%); color: @danger; }
+        &--stream { background: fade(#7a5af8, 12%); color: #6941c6; }
+        &--default { background: @ink-50; color: @ink-400; }
+    }
+
+    .rdm-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: @radius-sm;
+        background: @ink-50;
+        color: @ink-500;
+        font-family: @font-mono;
+        font-size: 11px;
+        flex: 0 0 auto;
+
+        .label {
+            color: @ink-300;
+            font-family: @font-sans;
+            font-size: 10px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+    }
+
+    .rdm-tabs {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+
+        .ivu-tabs {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .ivu-tabs-bar {
+            margin-bottom: 0;
+            padding: 0 8px;
+            background: @surface;
+            border-bottom: 1px solid @ink-100;
+        }
+
+        .ivu-tabs-nav-container {
+            height: 38px;
+        }
+
+        .ivu-tabs-tab {
+            height: 38px;
+            margin: 0 6px 0 0;
+            padding: 0 10px;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            color: @ink-400;
+            font-family: @font-mono;
+            font-size: 12px;
+            transition: color 0.15s ease;
+
+            &:hover {
+                color: @ink-700;
+            }
+        }
+
+        .ivu-tabs-tab-active,
+        .ivu-tabs-tab-active:hover {
+            color: @brand;
+            border-bottom: 2px solid @brand;
+            font-weight: 600;
+        }
+
+        .ivu-tabs-ink-bar {
+            display: none;
+        }
+
+        .ivu-tabs-content {
+            flex: 1;
+            min-height: 0;
+        }
+
+        .ivu-tabs-tabpane {
+            height: 100%;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+    }
+
+    // key 详情: 内容编辑区
+    .rdm-editor {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+
+        &__head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-bottom: 1px solid @ink-100;
+
+            .rdm-toolbar__spacer {
+                flex: 1;
+            }
+        }
+
+        &__body {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 10px 12px 12px;
+
+            .vue-codemirror {
+                flex: 1;
+                min-height: 0;
+                border: 1px solid @ink-100;
+                border-radius: @radius;
+                overflow: hidden;
+            }
+
+            .CodeMirror {
+                height: 100%;
+                font-family: @font-mono;
+                font-size: 12px;
+                line-height: 1.7;
+                color: @ink-700;
+            }
+        }
+
+        &__foot {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            flex: 0 0 auto;
+            padding-top: 10px;
+        }
+    }
+
+    .rdm-split {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 12px;
+
+        &__main {
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        &__side {
+            flex: 0 0 240px;
+            width: 240px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 12px;
+            border-left: 1px solid @ink-100;
+            background: #fbfcfe;
+            overflow-y: auto;
+        }
+    }
+
+    .rdm-sideblock {
+        padding: 12px;
+        border: 1px solid @ink-100;
+        border-radius: @radius;
+        background: @surface;
+        box-shadow: @shadow-xs;
+
+        &__title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            color: @ink-400;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+
+            .ivu-icon {
+                color: @ink-300;
+            }
+        }
+
+        .stack > * + * {
+            margin-top: 8px;
+        }
+    }
+
+    .rdm-tablewrap {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 180px;
+        border: 1px solid @ink-100;
+        border-radius: @radius;
+        overflow: hidden;
+
+        // 不传 height 时 iView 按内容撑开, 这里让表格填满容器并内部滚动
+        .ivu-table-wrapper {
+            flex: 1;
+            min-height: 0;
+            border: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ivu-table {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ivu-table-body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+        }
+    }
+
+    .rdm-roweditor {
+        flex: 0 0 200px;
+        display: flex;
+        flex-direction: column;
+        margin-top: 10px;
+        border: 1px solid @ink-100;
+        border-radius: @radius;
+        background: @surface;
+        overflow: hidden;
+
+        &__head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 36px;
+            flex: 0 0 36px;
+            padding: 0 10px;
+            border-bottom: 1px solid @ink-100;
+            background: #fbfcfe;
+
+            .title {
+                color: @ink-400;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+            }
+
+            .row-key {
+                max-width: 260px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                color: @ink-500;
+                font-family: @font-mono;
+                font-size: 11px;
+            }
+
+            .spacer {
+                flex: 1;
+            }
+        }
+
+        .vue-codemirror {
+            flex: 1;
+            min-height: 0;
+        }
+
+        .CodeMirror {
+            height: 100%;
+            font-family: @font-mono;
+            font-size: 12px;
+            color: @ink-700;
+        }
+    }
+
+    // 空状态
+    .rdm-empty {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 40px;
+        text-align: center;
+
+        &__logo {
+            width: 76px;
+            opacity: 0.9;
+            filter: drop-shadow(0 10px 24px rgba(198, 48, 43, 0.18));
+        }
+
+        &__title {
+            color: @ink-900;
+            font-size: 17px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        &__desc {
+            max-width: 420px;
+            color: @ink-400;
+            font-size: 12px;
+            line-height: 1.9;
+        }
+
+        &__hints {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 4px;
+        }
+
+        &__hint {
+            padding: 4px 10px;
+            border: 1px solid @ink-100;
+            border-radius: 20px;
+            color: @ink-400;
+            font-size: 11px;
+
+            kbd {
+                padding: 1px 5px;
+                margin-right: 4px;
+                border: 1px solid @ink-200;
+                border-bottom-width: 2px;
+                border-radius: @radius-xs;
+                background: @ink-50;
+                font-family: @font-mono;
+                font-size: 10px;
+                color: @ink-500;
+            }
+        }
+    }
+
+    // 浮层面板 (PubSub / Info)
+    .rdm-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        background: @app-bg;
+
+        &__head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: @quickbar-height;
+            flex: 0 0 @quickbar-height;
+            padding: 0 12px;
+            background: @surface;
+            border-bottom: 1px solid @ink-100;
+
+            .title {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: @ink-900;
+                font-size: 13px;
+                font-weight: 600;
+
+                .ivu-icon {
+                    color: @brand;
+                }
+            }
+
+            .desc {
+                color: @ink-300;
+                font-size: 12px;
+            }
+
+            .spacer {
+                flex: 1;
+            }
+        }
+
+        &__body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: 12px;
+        }
+    }
+
+    .rdm-pubsub {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+
+        &__bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            border-bottom: 1px solid @ink-100;
+            background: @surface;
+        }
+
+        &__log {
+            flex: 1;
+            min-height: 0;
+            margin: 0;
+            padding: 12px;
+            overflow: auto;
+            list-style: none;
+            background: @app-bg;
+
+            li {
+                margin-bottom: 6px;
+                padding: 6px 10px;
+                border-radius: @radius-sm;
+                background: @surface;
+                box-shadow: @shadow-xs;
+                color: @ink-600;
+                font-family: @font-mono;
+                font-size: 12px;
+                user-select: text;
+                word-break: break-all;
+            }
+        }
+    }
+
+    .rdm-loading {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(1px);
+
+        &__box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            border-radius: @radius;
+            background: @surface;
+            box-shadow: @shadow-md;
+            color: @ink-600;
+            font-size: 12px;
+
+            .key {
+                max-width: 260px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                color: @ink-900;
+                font-family: @font-mono;
+            }
+        }
+    }
+
+    .rdm-spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid @ink-100;
+        border-top-color: @brand;
+        border-radius: 50%;
+        animation: rdm-spin 0.7s linear infinite;
+    }
+
+    @keyframes rdm-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .rdm-statusbar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        height: @statusbar-height;
+        flex: 0 0 @statusbar-height;
+        padding: 0 14px;
+        border-top: 1px solid @ink-100;
+        background: @surface;
+        color: @ink-400;
+        font-size: 11px;
+
+        &__item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+
+            .dot {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: @success;
+            }
+
+            code {
+                font-family: @font-mono;
+                color: @ink-500;
+            }
+        }
+
+        &__spacer {
+            flex: 1;
+        }
+    }
+
+    .rdm-modal-form {
+        .ivu-form-item {
+            margin-bottom: 16px;
+        }
+    }
 </style>
 <template>
-    <div class="layout">
-        <Layout>
-            <Header style="padding: 0 10px;" v-if="!isQtWebView()">
-                <Button @click="showLoginModal()" size="small" icon="ios-download-outline"
-                    type="primary">Connection</Button>
-                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                <Button size="small" v-if="currentConnectionId !== ''" icon="ios-swap" type="success"
-                    @click="openPubSubTab()">
-                    PubSub
-                </Button>
-                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                <Button size="small" v-if="currentConnectionId !== ''" icon="md-laptop" type="warning"
-                    @click="showCliModal">CLI
-                </Button>
-                &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                <Button size="small" v-if="currentConnectionId !== ''" icon="md-alert" type="info"
-                    @click="openInfoTab()">Info
-                </Button>
-            </Header>
+    <div class="rdm">
+        <!-- ============ 顶栏 ============ -->
+        <header class="rdm-topbar">
+            <div class="rdm-topbar__brand">
+                <img class="rdm-topbar__logo" draggable="false" src="static/redis.svg" alt="Redis Manager" />
+                <span class="rdm-topbar__name">Redis Manager</span>
+                <span class="rdm-topbar__ver">v2</span>
+            </div>
 
-            <Layout :style="{ height: '100%' }">
-                <Sider hide-trigger :style="getSiderStyle()" v-if="!isQtWebView()">
-                    <Tree :data="connectionTreeList" :load-data="loadData" empty-text="No Connection"
-                        @on-select-change="selectChange">
+            <div class="rdm-topbar__actions" v-if="!isQtWebView()">
+                <button class="rdm-ghost-btn is-primary" @click="showLoginModal()">
+                    <Icon type="ios-add" /> 新建连接
+                </button>
+                <template v-if="currentConnectionId !== ''">
+                    <button class="rdm-ghost-btn" @click="openPubSubTab()">
+                        <Icon type="md-radio" /> 发布订阅
+                    </button>
+                    <button class="rdm-ghost-btn" @click="showCliModal">
+                        <Icon type="md-terminal" /> 命令行
+                    </button>
+                    <button class="rdm-ghost-btn" @click="openInfoTab()">
+                        <Icon type="md-pulse" /> 服务监控
+                    </button>
+                </template>
+            </div>
+
+            <div class="rdm-topbar__spacer"></div>
+
+            <div class="rdm-topbar__context" v-if="currentConnectionId !== ''">
+                <Icon type="ios-flash" />
+                <span class="ctx-name">{{ currentConnection || '-' }}</span>
+                <span class="ctx-db" v-if="currentDbIndex > -1">/ DB {{ currentDbIndex }}</span>
+            </div>
+        </header>
+
+        <!-- ============ 主体 ============ -->
+        <div class="rdm-body">
+            <!-- 连接树 -->
+            <aside class="rdm-sidebar" v-if="!isQtWebView()">
+                <div class="rdm-panel-head">
+                    <span class="title"><Icon type="md-link" /> 连接</span>
+                    <span class="meta">{{ connectionTreeList.length }}</span>
+                </div>
+                <div class="rdm-sidebar__scroll rdm-tree">
+                    <Tree :data="connectionTreeList" :load-data="loadData" empty-text="">
                     </Tree>
-                </Sider>
-                <Content class="key-list"
-                    :style="{ background: '#fff', width: '300px', maxWidth: '300px', minWidth: '300px', 'overflow': 'hidden', 'position': 'relative' }">
-                    <Input placeholder="filter rule: *" clearable @on-enter="reloadKeys" @on-change="onKeyFilterChange"
-                        v-model="keyFilter" style="width: 100%;">
-                    <Icon @click="reloadKeys" type="ios-search" slot="suffix" style="cursor: pointer" />
-                    </Input>
-                    <div v-if="keyCursor !== '0' || currentTotalKeyNum > keysList.length" class="key-more"
-                        @click="loadMoreKeys">
-                        <Icon type="ios-arrow-down" /> Load more ({{ keysList.length }}/{{ currentTotalKeyNum }})
+                    <div class="rdm-sidebar__empty" v-if="connectionTreeList.length === 0">
+                        <Icon type="md-git-network" />
+                        还没有任何连接<br />点击下方按钮添加一台 Redis
                     </div>
-                    <div :style="{ height: keyCursor !== '0' || currentTotalKeyNum > keysList.length ? 'calc(100% - 58px)' : 'calc(100% - 32px)', overflow: 'hidden' }">
-                        <VirtualList :items="filteredKeys" :active-index="activeKeyIndex" removable
-                            height="100%" @on-select="selectKey" @on-remove="removeKey" />
-                    </div>
-                </Content>
-                <Layout>
-                    <Content
-                        :style="!isQtWebView() ? { height: '100%', minWidth: '800px', background: '#fff', borderLeft: '1px solid #ccc' } : { height: '100%', background: '#fff' }">
-                        <Spin size="large" fix v-if="keyLoading">
-                            <span style="color: firebrick; font-size: 16px;">loading: {{ currentLoadingKey }}</span>
-                        </Spin>
-                        <div v-if="currentConnectionId && currentDbIndex > -1 && typeof tabs[getTabsKey()] !== 'undefined' && !isEmptyObj(tabs[getTabsKey()]['keys'])"
-                            :style="{ height: '100%' }">
-                            <Tabs @on-tab-remove="handleTabRemove" :type="!isQtWebView() ? 'card' : 'line'"
-                                :value="currentKey" :animated="false"
-                                :style="{ background: '#fff', height: '100%', outline: 'none' }">
-                                <TabPane v-for="(data, key) in tabs[getTabsKey()]['keys']" closable :name="key" :key="key"
-                                    :label="isQtWebView() ? key : smllKey(key)" style="padding:3px;">
-                                    <Row type="flex">
-                                        <Col span="12">
-                                        <Input v-model="key" readonly>
-                                        <span slot="prepend">{{ data.type.toUpperCase() }}:</span>
-                                        <span slot="append">TTL: {{ data.ttl }}</span>
-                                        </Input>
-                                        </Col>
-                                        <Col span="12" style="text-align: right;">
-                                        <ButtonGroup>
-                                            <Button :loading="buttonLoading" @click="removeKey(key)">Delete</Button>
-                                            <Button :loading="buttonLoading" @click="flushKey(key)">Reflush</Button>
-                                            <Button :loading="buttonLoading" @click="renameKey(key)">Rename</Button>
-                                            <Button :loading="buttonLoading" @click="setTTL(key, data)">TTL</Button>
-                                            <Button :loading="buttonLoading" @click="showMoveKeyModal(key)">Move</Button>
-                                        </ButtonGroup>
-                                        </Col>
-                                    </Row>
-                                    <div v-if="data.type === 'string'"
-                                        style="margin-top: 3px; height: calc(100% - 44px); min-height: 300px; overflow: auto">
-                                        <codemirror v-model="data.data" ref="stringCodeMirror" :options="editorOpt" />
-                                        <Row type="flex">
-                                            <Col span="24" style="text-align: right">
+                </div>
+                <div class="rdm-sidebar__footer">
+                    <Button long icon="md-add" size="small" type="primary" @click="showLoginModal()">新建连接</Button>
+                </div>
+            </aside>
 
-                                            <Button style="float: right" size="small" type="info"
-                                                @click="updateValue(key, data, 'value')" :loading="buttonLoading">Save
-                                            </Button>
-                                            </Col>
-                                        </Row>
+            <!-- key 列表 -->
+            <section class="rdm-keylist">
+                <div class="rdm-panel-head">
+                    <span class="title"><Icon type="md-key" /> Keys</span>
+                    <span class="meta">
+                        {{ filteredKeys.length }}<template v-if="currentTotalKeyNum > keysList.length"> / {{ currentTotalKeyNum }}</template>
+                    </span>
+                </div>
+                <div class="rdm-keylist__search">
+                    <Input placeholder="按通配符过滤, 例如 user:*" clearable v-model="keyFilter" @on-enter="reloadKeys"
+                        @on-change="onKeyFilterChange">
+                        <Icon @click="reloadKeys" type="ios-search" slot="suffix" style="cursor: pointer" />
+                    </Input>
+                </div>
+                <div class="rdm-keylist__body">
+                    <VirtualList v-if="currentConnectionId !== '' && currentDbIndex > -1" :items="filteredKeys"
+                        :active-index="activeKeyIndex" removable height="100%" @on-select="selectKey"
+                        @on-remove="removeKey" />
+                    <div class="rdm-sidebar__empty" v-else>
+                        <Icon type="md-key" />
+                        左侧展开连接并选择 DB<br />这里会列出该库下的 key
+                    </div>
+                    <div v-if="keyCursor !== '0' || currentTotalKeyNum > keysList.length" class="rdm-keylist__more"
+                        @click="loadMoreKeys">
+                        <Icon type="ios-arrow-down" /> 加载更多（{{ keysList.length }}/{{ currentTotalKeyNum }}）
+                    </div>
+                </div>
+            </section>
+
+            <!-- 工作区 -->
+            <main class="rdm-workspace">
+                <div class="rdm-loading" v-if="keyLoading">
+                    <div class="rdm-loading__box">
+                        <span class="rdm-spinner"></span>
+                        正在读取
+                        <span class="key">{{ currentLoadingKey }}</span>
+                    </div>
+                </div>
+
+                <div class="rdm-tabs"
+                    v-if="currentConnectionId && currentDbIndex > -1 && typeof tabs[getTabsKey()] !== 'undefined' && !isEmptyObj(tabs[getTabsKey()]['keys'])">
+                    <Tabs @on-tab-remove="handleTabRemove" :type="!isQtWebView() ? 'card' : 'line'" :value="currentKey"
+                        :animated="false">
+                        <TabPane v-for="(data, key) in tabs[getTabsKey()]['keys']" closable :name="key" :key="key"
+                            :label="isQtWebView() ? key : smllKey(key)">
+                            <!-- 工具条: key 元信息 + 操作 -->
+                            <div class="rdm-toolbar">
+                                <div class="rdm-toolbar__key">
+                                    <span class="rdm-tag" :class="'rdm-tag--' + (data.type || 'default')">{{ data.type }}</span>
+                                    <span class="key-text" :title="key">{{ key }}</span>
+                                </div>
+                                <span class="rdm-chip"><span class="label">TTL</span>{{ data.ttl }}</span>
+                                <span class="rdm-chip" v-if="data.count !== undefined">
+                                    <span class="label">Size</span>{{ data.count }}
+                                </span>
+                                <div class="rdm-toolbar__spacer"></div>
+                                <ButtonGroup size="small">
+                                    <Button :loading="buttonLoading" icon="md-refresh" @click="flushKey(key)">刷新</Button>
+                                    <Button :loading="buttonLoading" icon="md-create" @click="renameKey(key)">重命名</Button>
+                                    <Button :loading="buttonLoading" icon="md-timer" @click="setTTL(key, data)">TTL</Button>
+                                    <Button :loading="buttonLoading" icon="md-swap" @click="showMoveKeyModal(key)">Move</Button>
+                                    <Button :loading="buttonLoading" icon="md-trash" @click="removeKey(key)">删除</Button>
+                                </ButtonGroup>
+                            </div>
+
+                            <!-- string 类型 -->
+                            <div v-if="data.type === 'string'" class="rdm-editor">
+                                <div class="rdm-editor__body">
+                                    <codemirror v-model="data.data" ref="stringCodeMirror" :options="editorOpt" />
+                                </div>
+                                <div class="rdm-editor__foot">
+                                    <Button size="small" type="primary" icon="md-checkmark" @click="updateValue(key, data, 'value')"
+                                        :loading="buttonLoading">保存修改</Button>
+                                </div>
+                            </div>
+
+                            <!-- 集合类型 -->
+                            <div v-else class="rdm-split">
+                                <div class="rdm-split__main">
+                                    <div class="rdm-tablewrap">
+                                        <Table :highlightRow="true" @on-row-click="getRowData" ref="currentRowTable"
+                                            :columns="getColumns(data.type)"
+                                            :data="formatItem(data.type, data.data, data.current, data.size, key)" />
                                     </div>
-                                    <div v-else style="margin-top: 4px; height: 100%">
-                                        <Row type="flex">
-                                            <Col span="18">
-                                            <Table :highlightRow="true" @on-row-click="getRowData" ref="currentRowTable"
-                                                border height="470" :columns="getColumns(data.type)"
-                                                :data="formatItem(data.type, data.data, data.current, data.size, key)" />
-                                            </Col>
-                                            <Col span="6">
-                                            <Card style="height:470px;border-left: none;" dis-hover>
-                                                <p slot="title">
-                                                    Operation
-                                                </p>
-                                                <div style="text-align: center;">
-                                                    <Alert v-if="data.count > data.size" type="warning">共有{{ data.count
-                                                    }}条,本次仅返回{{ data.size }}条</Alert>
-                                                    <Page :current="data.current" :page-size="data.size" :total="data.count"
-                                                        :transfer="true" @on-change="(page) => changePage(page, data, key)"
-                                                        simple>
-                                                    </Page>
-                                                </div>
-                                                <br />
-                                                <br />
-                                                <Button long @click="addRow(key, data)">Insert Row</Button>
-                                                <br />
-                                                <br />
-                                                <Button long @click="removeRow(key, data)">Delete Row</Button>
-                                                <br /><br />
-                                                <Input placeholder="Search..." v-model="searchKey"></Input>
-                                            </Card>
-                                            </Col>
-                                        </Row>
-                                        <div style="overflow:hidden;" class="moreKeyBox">
-                                            <codemirror ref="otherCodeMirror" v-model="currentSelectRowData.value"
-                                                :options="editorOpt" />
-                                            <Button style="float: right" size="small"
-                                                @click="updateValue(key, data, 'updateRowValue')"
-                                                :loading="buttonLoading">Save
-                                            </Button>
+                                    <!-- 选中行的完整内容编辑区 -->
+                                    <div class="rdm-roweditor">
+                                        <div class="rdm-roweditor__head">
+                                            <span class="title">行内容</span>
+                                            <span class="row-key" v-if="currentSelectRowData.key">field: {{ currentSelectRowData.key }}</span>
+                                            <span class="spacer"></span>
+                                            <Button size="small" type="primary" icon="md-checkmark"
+                                                @click="updateValue(key, data, 'updateRowValue')" :loading="buttonLoading">
+                                                保存修改</Button>
+                                        </div>
+                                        <codemirror ref="otherCodeMirror" v-model="currentSelectRowData.value"
+                                            :options="editorOpt" />
+                                    </div>
+                                </div>
+                                <div class="rdm-split__side">
+                                    <div class="rdm-sideblock">
+                                        <div class="rdm-sideblock__title">
+                                            <span>操作</span>
+                                            <Icon type="md-options" />
+                                        </div>
+                                        <div class="stack">
+                                            <Alert v-if="data.count > data.size" type="warning">共 {{ data.count }} 条，本次仅返回
+                                                {{ data.size }} 条</Alert>
+                                            <Button long size="small" icon="md-add" @click="addRow(key, data)">插入一行</Button>
+                                            <Button long size="small" icon="md-remove" @click="removeRow(key, data)">删除选中行</Button>
                                         </div>
                                     </div>
-                                </TabPane>
-                            </Tabs>
-                        </div>
-                        <div v-else style="text-align: center;">
-                            <img draggable="false" src="static/redis.svg" style="width: 20%; margin-top: 100px;" />
-
-                            <p style="font-size: 16px; font-weight: bold;  margin-top:100px;color: #000;">
-                                RedisDesktop - A modern redis management tool
-                            </p>
-                        </div>
-
-                        <div v-if="currentConnectionId !== '' && pubsubModal"
-                            :style="'position:absolute; z-index: 10; background: #fff; width: calc(100% - 300px); height: calc(100% - 40px); padding:10px;' + (isQtWebView() ? 'top: 0px' : 'top: 40px')">
-                            <ul class="infinite-list" style="position:relative; top: 30px;">
-                                <li class="infinite-list-item" :key="index"
-                                    v-for="(item, index) in chanMegs[getPubSubTabKey()]">
-                                    {{ item }}
-                                </li>
-                            </ul>
-
-                            <div style="position:absolute; top:8px; left:20px; width:100%">
-                                <Row>
-                                    <Col span="6">
-                                    <Input :name="currentConnection + 'addinput'" v-model="customChannel"
-                                        placeholder="如果填写则选项失效">
-                                    <span slot="prepend">自定义频道</span>
-                                    </Input>
-                                    </Col>
-                                    <Col span="10" offset="1">
-                                    <Input :name="currentConnection + 'input'" @keyup.enter.native="sendToChannel"
-                                        v-model="channelMsg" placeholder="发布内容到订阅的频道">
-                                    <span slot="prepend"><Select v-model="selectedChannel" style="width:120px"
-                                            placeholder="选择频道">
-                                            <Option v-for="(item, index) in channels" :key="'channel_' + index"
-                                                :label="item" :value="item">
-                                            </Option>
-                                        </Select></span>
-                                    </Input>
-                                    </Col>
-                                </Row>
+                                    <div class="rdm-sideblock">
+                                        <div class="rdm-sideblock__title">
+                                            <span>分页 / 检索</span>
+                                            <Icon type="md-funnel" />
+                                        </div>
+                                        <div class="stack">
+                                            <Input placeholder="在结果中搜索..." v-model="searchKey"
+                                                @on-change="onSearchChange(key)" clearable />
+                                            <Page :current="data.current" :page-size="data.size" :total="data.count"
+                                                :transfer="true" @on-change="(page) => changePage(page, data, key)" simple
+                                                style="text-align:center" />
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                        </div>
-                        <div class="info" v-if="currentConnectionId !== '' && infoModal"
-                            :style="'position:absolute; z-index: 10;  background: #fff; width: calc(100% - 300px); height: calc(100% - 40px); padding:10px;' + (isQtWebView() ? 'top: 0px;' : 'top: 40px')">
-                            <info-tabs ref="infoTabs" :current-connection-id.sync="this.currentConnectionId"
-                                :current-connection-index="this.currentDbIndex" />
-                        </div>
-                    </Content>
-                </Layout>
-            </Layout>
-        </Layout>
+                        </TabPane>
+                    </Tabs>
+                </div>
 
-        <Modal v-model="connectionModal" width="360">
-            <p slot="header" style="color:#f60;">
-                <Icon type="ios-information-circle"></Icon>
-                <span>配置Redis连接</span>
-            </p>
+                <!-- 空状态 -->
+                <div v-else class="rdm-empty">
+                    <img class="rdm-empty__logo" draggable="false" src="static/redis.svg" />
+                    <div class="rdm-empty__title">Redis Manager</div>
+                    <div class="rdm-empty__desc">
+                        选择一个连接展开 DB，再从左侧挑选 key 即可查看与编辑数据。<br />
+                        支持 String / Hash / List / Set / ZSet / Stream 类型。
+                    </div>
+                    <div class="rdm-empty__hints">
+                        <span class="rdm-empty__hint"><kbd>Ctrl</kbd>+<kbd>Space</kbd>补全</span>
+                        <span class="rdm-empty__hint">虚拟滚动，万级 key 依然顺滑</span>
+                        <span class="rdm-empty__hint">只读模式禁用写操作</span>
+                    </div>
+                </div>
+
+                <!-- 发布订阅浮层 -->
+                <div class="rdm-overlay" v-if="currentConnectionId !== '' && pubsubModal">
+                    <div class="rdm-overlay__head">
+                        <span class="title"><Icon type="md-radio" /> 发布订阅</span>
+                        <span class="desc">订阅频道消息并将内容发布到指定频道</span>
+                        <span class="spacer"></span>
+                        <Button size="small" icon="md-close" @click="pubsubModal = false">关闭</Button>
+                    </div>
+                    <div class="rdm-pubsub">
+                        <div class="rdm-pubsub__bar">
+                            <Select v-model="selectedChannel" style="width:200px;flex:0 0 200px"
+                                placeholder="选择已订阅频道" :disabled="customChannel !== ''">
+                                <Option v-for="(item, index) in channels" :key="'channel_' + index" :label="item"
+                                    :value="item"></Option>
+                            </Select>
+                            <Input v-model="customChannel" style="width:220px;flex:0 0 220px"
+                                placeholder="自定义频道（优先）">
+                                <span slot="prepend">频道</span>
+                            </Input>
+                            <Input :name="currentConnection + 'input'" @keyup.enter.native="sendToChannel"
+                                v-model="channelMsg" placeholder="输入要发布的消息，回车发送" style="flex:1;min-width:0">
+                                <span slot="prepend">消息</span>
+                            </Input>
+                            <Button type="primary" icon="md-send" @click="sendToChannel">发布</Button>
+                        </div>
+                        <ul class="rdm-pubsub__log">
+                            <li v-for="(item, index) in chanMegs[getPubSubTabKey()]" :key="index">{{ item }}</li>
+                            <li v-if="!chanMegs[getPubSubTabKey()] || chanMegs[getPubSubTabKey()].length === 0"
+                                style="background:transparent;box-shadow:none;color:#98a2b3;">暂无消息，等待订阅频道推送...</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- 服务信息浮层 -->
+                <div class="rdm-overlay" v-if="currentConnectionId !== '' && infoModal">
+                    <div class="rdm-overlay__head">
+                        <span class="title"><Icon type="md-pulse" /> 服务监控</span>
+                        <span class="desc">{{ currentConnection }}</span>
+                        <span class="spacer"></span>
+                        <Button size="small" icon="md-close" @click="infoModal = false">关闭</Button>
+                    </div>
+                    <div class="rdm-overlay__body">
+                        <info-tabs ref="infoTabs" :current-connection-id.sync="currentConnectionId"
+                            :current-connection-index="currentDbIndex" />
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- ============ 状态栏 ============ -->
+        <footer class="rdm-statusbar" v-if="!isQtWebView()">
+            <span class="rdm-statusbar__item">
+                <span class="dot"></span>
+                {{ currentConnectionId !== '' ? '已连接' : '待连接' }}
+            </span>
+            <span class="rdm-statusbar__item" v-if="currentConnection !== ''">
+                <Icon type="md-server" /> {{ currentConnection }}
+            </span>
+            <span class="rdm-statusbar__item" v-if="currentDbIndex > -1">
+                <Icon type="md-albums" /> <code>DB {{ currentDbIndex }}</code>
+            </span>
+            <span class="rdm-statusbar__spacer"></span>
+            <span class="rdm-statusbar__item" v-if="keysList.length">已加载 <code>{{ keysList.length }}</code> keys</span>
+            <span class="rdm-statusbar__item">Redis Manager</span>
+        </footer>
+
+        <!-- ============ 弹窗 ============ -->
+        <Modal v-model="connectionModal" width="440">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-link" /> 配置 Redis 连接
+            </div>
             <div>
-                <Form :model="formItem" :label-width="80" :self-update="true">
-                    <FormItem label="名称:">
+                <Form :model="formItem" :label-width="72" class="rdm-modal-form">
+                    <FormItem label="名称">
                         <Input v-model="formItem.title" placeholder="连接名称"></Input>
                     </FormItem>
-
-                    <FormItem label="地址:">
-                        <Input v-model="formItem.ip" placeholder="请输入IP地址"></Input>
+                    <Row :gutter="12">
+                        <Col span="15">
+                        <FormItem label="地址">
+                            <Input v-model="formItem.ip" placeholder="127.0.0.1">
+                            <span slot="prepend">HOST</span>
+                            </Input>
+                        </FormItem>
+                        </Col>
+                        <Col span="9">
+                        <FormItem label="端口">
+                            <Input v-model="formItem.port" placeholder="6379"></Input>
+                        </FormItem>
+                        </Col>
+                    </Row>
+                    <FormItem label="账号">
+                        <Input v-model="formItem.username" placeholder="可选，Redis &lt; 6.0 不支持"></Input>
                     </FormItem>
-
-                    <FormItem label="端口:">
-                        <Input v-model="formItem.port" placeholder="请输入IP端口"></Input>
+                    <FormItem label="密码">
+                        <Input v-model="formItem.auth" type="password" placeholder="可选，授权密码"></Input>
                     </FormItem>
-
-                    <FormItem label="账号:">
-                        <Input v-model="formItem.username" placeholder="授权账号(可选， redis版本小于6.0，不支持此参数)"></Input>
-                    </FormItem>
-
-                    <FormItem label="密码:">
-                        <Input v-model="formItem.auth" placeholder="授权密码(可选)"></Input>
-                    </FormItem>
-
-                    <FormItem label="只读:">
-                        <Checkbox v-model="formItem.readonly">Readonly</Checkbox>
-                    </FormItem>
-                </Form>
-            </div>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col span="8" style="text-align: left">
-                    <Button type="info" size="small" :loading="modal_loading" @click="connectionTestHandler()">Test</Button>
-                    </Col>
-                    <Col span="16">
-                    <Button type="primary" size="small" :loading="modal_loading"
-                        @click="connectionSaveHandler()">OK</Button>
-                    <Button type="error" size="small" @click="connectionModal = false">Cancel</Button>
-                    </Col>
-                </Row>
-            </div>
-        </Modal>
-
-        <Modal v-model="ttlModal" width="360" :loading="modal_loading">
-            <p slot="header" style="color:#f60;">
-                <Icon type="ios-information-circle"></Icon>
-                <span>Set TTL</span>
-            </p>
-            <div>
-                <Form :label-width="80">
-                    <FormItem label="KEY:">
-                        <Input :value="ttlValue.key" readonly></Input>
-                    </FormItem>
-                    <FormItem label="TTL:">
-                        <Input v-model="ttlValue.data.ttl"></Input>
+                    <FormItem label="访问模式">
+                        <Checkbox v-model="formItem.readonly">只读模式（屏蔽写操作）</Checkbox>
                     </FormItem>
                 </Form>
             </div>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col span="24">
-                    <Button type="primary" style="float: right" size="small" :loading="modal_loading"
-                        @click="updateValue(ttlValue.key, ttlValue.data, 'ttl')">OK
-                    </Button>
-                    </Col>
-                </Row>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button type="text" :loading="modal_loading" @click="connectionTestHandler()">测试连接</Button>
+                <Button @click="connectionModal = false">取消</Button>
+                <Button type="primary" :loading="modal_loading" @click="connectionSaveHandler()">保存并连接</Button>
             </div>
         </Modal>
 
-        <Modal v-model="renameModal" width="360">
-            <p slot="header" style="color:#f60;">
-                <Icon type="ios-information-circle"></Icon>
-                <span>Rename KEY</span>
-            </p>
-            <div>
-                <Form :label-width="80">
-                    <FormItem label="Old Name:">
-                        <Input v-model="renameValue.old" readonly></Input>
-                    </FormItem>
-                    <FormItem label="New Name:">
-                        <Input v-model="renameValue.new" placeholder=""></Input>
-                    </FormItem>
-                </Form>
+        <Modal v-model="ttlModal" width="400" :loading="modal_loading">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-timer" /> 设置过期时间
             </div>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col span="24">
-                    <Button type="primary" style="float: right" size="small" :loading="modal_loading"
-                        @click="renameKey(renameValue)">OK
-                    </Button>
-                    </Col>
-                </Row>
+            <Form :label-width="64" class="rdm-modal-form">
+                <FormItem label="KEY">
+                    <Input :value="ttlValue.key" readonly></Input>
+                </FormItem>
+                <FormItem label="TTL">
+                    <Input v-model="ttlValue.data.ttl" placeholder="-1 表示永不过期，单位秒"></Input>
+                </FormItem>
+            </Form>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="ttlModal = false">取消</Button>
+                <Button type="primary" :loading="modal_loading"
+                    @click="updateValue(ttlValue.key, ttlValue.data, 'ttl')">确定</Button>
             </div>
         </Modal>
 
-        <Modal v-model="addKeyModal" width="650">
-            <p slot="header" style="color:#f60;">
-                <Icon type="ios-information-circle"></Icon>
-                <span>Add</span>
-            </p>
-            <div>
-                <Form :label-width="50">
-                    <FormItem label="KEY:">
-                        <Input v-model="newValue.key" placeholder=""></Input>
-                    </FormItem>
-                    <FormItem label="TYPE:">
-                        <RadioGroup v-model="newKeyType" type="button">
-                            <Radio label="string"></Radio>
-                            <Radio label="list"></Radio>
-                            <Radio label="set"></Radio>
-                            <Radio label="zset"></Radio>
-                            <Radio label="hash"></Radio>
-                            <Radio label="stream"></Radio>
-                            <Radio label="JSON" disabled></Radio>
-                            <Radio label="RediSearch" disabled></Radio>
-                        </RadioGroup>
-                    </FormItem>
-                    <FormItem label="SCORE:" v-if="newKeyType === 'zset'">
-                        <Input v-model="newValue.keyorscore" placeholder=""></Input>
-                    </FormItem>
-                    <FormItem label="HASH KEY:" v-if="newKeyType === 'hash'">
-                        <Input v-model="newValue.keyorscore" placeholder=""></Input>
-                    </FormItem>
-                    <FormItem label="ID:" v-if="newKeyType === 'stream'">
-                        <Input v-model="newValue.keyorscore" placeholder="*(自动生成)"></Input>
-                    </FormItem>
-                    <FormItem label="VALUE:">
-                        <Input v-model="newValue.data" type="textarea" :autosize="{ minRows: 5, maxRows: 5 }"></Input>
-                    </FormItem>
-                </Form>
+        <Modal v-model="renameModal" width="400">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-create" /> 重命名 KEY
             </div>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col span="24">
-                    <Button type="primary" style="float: right" size="small" :loading="buttonLoading" @click="addNewKey">OK
-                    </Button>
-                    </Col>
-                </Row>
+            <Form :label-width="80" class="rdm-modal-form">
+                <FormItem label="当前名称">
+                    <Input v-model="renameValue.old" readonly></Input>
+                </FormItem>
+                <FormItem label="新名称">
+                    <Input v-model="renameValue.new" placeholder="请输入新的 key 名称"></Input>
+                </FormItem>
+            </Form>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="renameModal = false">取消</Button>
+                <Button type="primary" :loading="modal_loading" @click="renameKey(renameValue)">确定</Button>
             </div>
         </Modal>
 
-        <Modal v-model="addRowModal" width="360">
-            <p slot="header" style="color:#f60;">
-                <Icon type="ios-information-circle"></Icon>
-                <span>{{ rowValue.key }} Insert Row</span>
-            </p>
+        <Modal v-model="addKeyModal" width="620">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-add-circle" /> 新增 KEY
+            </div>
+            <Form :label-width="70" class="rdm-modal-form">
+                <FormItem label="KEY">
+                    <Input v-model="newValue.key" placeholder="请输入 key 名称"></Input>
+                </FormItem>
+                <FormItem label="类型">
+                    <RadioGroup v-model="newKeyType" type="button" size="small">
+                        <Radio label="string"></Radio>
+                        <Radio label="list"></Radio>
+                        <Radio label="set"></Radio>
+                        <Radio label="zset"></Radio>
+                        <Radio label="hash"></Radio>
+                        <Radio label="stream"></Radio>
+                        <Radio label="JSON" disabled></Radio>
+                        <Radio label="RediSearch" disabled></Radio>
+                    </RadioGroup>
+                </FormItem>
+                <FormItem label="SCORE" v-if="newKeyType === 'zset'">
+                    <Input v-model="newValue.keyorscore" placeholder="分值"></Input>
+                </FormItem>
+                <FormItem label="HASH KEY" v-if="newKeyType === 'hash'">
+                    <Input v-model="newValue.keyorscore" placeholder="field"></Input>
+                </FormItem>
+                <FormItem label="ID" v-if="newKeyType === 'stream'">
+                    <Input v-model="newValue.keyorscore" placeholder="*(自动生成)"></Input>
+                </FormItem>
+                <FormItem label="VALUE">
+                    <Input v-model="newValue.data" type="textarea" :autosize="{ minRows: 6, maxRows: 6 }"></Input>
+                </FormItem>
+            </Form>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="addKeyModal = false">取消</Button>
+                <Button type="primary" :loading="buttonLoading" @click="addNewKey">创建</Button>
+            </div>
+        </Modal>
+
+        <Modal v-model="addRowModal" width="440">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-add" /> 插入一行
+                <small>{{ rowValue.key }}</small>
+            </div>
             <div>
-                <Input v-model="rowValue.newRowKey" style="margin-bottom: 5px" v-if="rowValue.data.type === 'hash'"
-                    placeholder="请输入新key"></Input>
-                <Input v-model="rowValue.newRowKey" style="margin-bottom: 5px" v-if="rowValue.data.type === 'zset'"
+                <Input v-model="rowValue.newRowKey" style="margin-bottom: 8px" v-if="rowValue.data.type === 'hash'"
+                    placeholder="请输入新 key"></Input>
+                <Input v-model="rowValue.newRowKey" style="margin-bottom: 8px" v-if="rowValue.data.type === 'zset'"
                     placeholder="请输入分值"></Input>
-                <Input v-model="rowValue.newRowKey" style="margin-bottom: 5px" v-if="rowValue.data.type === 'stream'"
-                    placeholder="请输入新ID: *(自动生成)"></Input>
-                <Input v-model="rowValue.newRowValue" type="textarea" placeholder="请输入数据"></Input>
+                <Input v-model="rowValue.newRowKey" style="margin-bottom: 8px" v-if="rowValue.data.type === 'stream'"
+                    placeholder="请输入新 ID：*(自动生成)"></Input>
+                <Input v-model="rowValue.newRowValue" type="textarea" :autosize="{ minRows: 4, maxRows: 8 }"
+                    placeholder="请输入数据"></Input>
             </div>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col span="24">
-                    <Button type="primary" style="float: right" size="small" :loading="modal_loading"
-                        @click="updateValue(rowValue.key, rowValue, 'addrow')">OK
-                    </Button>
-                    </Col>
-                </Row>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="addRowModal = false">取消</Button>
+                <Button type="primary" :loading="modal_loading"
+                    @click="updateValue(rowValue.key, rowValue, 'addrow')">确定</Button>
             </div>
         </Modal>
 
-        <Modal v-model="confirmModal" title="Tip" @on-ok="confirmModalEvent">
-            <p>{{ confirmModalText }}</p>
-            <div slot="footer">
-                <Row :gutter="24">
-                    <Col>
-                    <Button type="error" size="small" @click="confirmModal = false">Cancel</Button>
-                    <Button type="primary" size="small" @click="confirmModalEvent">OK</Button>
-                    </Col>
-                </Row>
+        <Modal v-model="confirmModal" width="400">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-alert" /> 操作确认
+            </div>
+            <p style="color:#475467;line-height:1.8;">{{ confirmModalText }}</p>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="confirmModal = false">取消</Button>
+                <Button type="error" @click="confirmModalEvent">确定</Button>
             </div>
         </Modal>
 
         <Modal class="showJsonModal" v-model="showJsonModal" fullscreen footer-hide>
             <VueTerminal v-if="showJsonModal" ref="child" v-bind:id="currentConnectionId" v-bind:index="currentDbIndex"
-                @command="onCliCommand" console-sign="redis-cli $" style="height: 100%; font-size:14px; font-weight: bold">
+                @command="onCliCommand" console-sign="redis-cli $" style="height: 100%; font-size:14px;">
             </VueTerminal>
         </Modal>
 
-
-        <Modal v-model="moveKey.modal" @on-ok="moveKeyOk" :loading="modal_loading">
-            <div style="padding: 30px">
+        <Modal v-model="moveKey.modal" :loading="modal_loading">
+            <div slot="header" class="rdm-modal-title">
+                <Icon type="md-swap" /> 移动 KEY 到其它 DB
+            </div>
+            <div style="padding: 8px 0 20px">
                 <Form :label-width="50">
-                    <FormItem label="DB：">
-                        <Select v-model="moveKey.db">
+                    <FormItem label="DB">
+                        <Select v-model="moveKey.db" placeholder="选择目标 DB">
                             <Option v-for="index in connectionDbNums[currentConnectionId]" :key="index - 1"
                                 :value="index - 1" :disabled="index - 1 == currentDbIndex">
                                 DB({{ index - 1 }})
@@ -418,6 +1379,10 @@
                         </Select>
                     </FormItem>
                 </Form>
+            </div>
+            <div slot="footer" class="rdm-modal-footer">
+                <Button @click="moveKey.modal = false">取消</Button>
+                <Button type="primary" :loading="modal_loading" @click="moveKeyOk">确定</Button>
             </div>
         </Modal>
 
@@ -481,6 +1446,7 @@ export default {
                 matchBrackets: true,
                 extraKeys: { 'Ctrl-Space': 'autocomplete' },
                 lineWrapping: true,
+                viewportMargin: 20, // 内容撑满可视区, 超出由 CodeMirror 内部滚动
                 foldGutter: true,
                 gutters: ['CodeMirror-linenumbers', 'CodeMirror-foldgutter']
             },
@@ -646,37 +1612,6 @@ export default {
                 // TODO 从列表内删除此KEY
                 this.$Message.success(data.msg)
             });
-        },
-        setFullScreen(type) {
-            switch (type) {
-                case 1:
-                    this.$refs.stringCodeMirror[0].codemirror.setOption('fullScreen', !this.$refs.stringCodeMirror[0].codemirror.getOption('fullScreen'))
-                    break
-                case 2:
-                    this.$refs.otherCodeMirror[0].codemirror.setOption('fullScreen', !this.$refs.otherCodeMirror[0].codemirror.getOption('fullScreen'))
-                    break
-            }
-        },
-        isFullScreen(type) {
-            switch (type) {
-                case 1:
-                    try {
-                        return !this.$refs.stringCodeMirror[0].codemirror.getOption('fullScreen')
-                    } catch (e) {
-                        return true
-                    }
-                case 2:
-                    try {
-                        return !this.$refs.otherCodeMirror[0].codemirror.getOption('fullScreen')
-                    } catch (e) {
-                        return true
-                    }
-            }
-        },
-        getSiderStyle() {
-            const style = { background: '#fff', width: '210px', maxWidth: '210px', minWidth: '210px', 'overflow-y': 'auto', 'overflow-x': 'hidden' }
-            style.borderRight = '1px solid #c5c5c5'
-            return style
         },
         showCliModal() {
             this.showJsonModal = true
@@ -1471,40 +2406,15 @@ export default {
             })
         },
         connectionRenderFunc(h, { root, node, data }) {
-            return h('span', {
-                style: {
-                    display: 'inline-block',
-                    width: '100%'
-                }
-            }, [
-                h('span', [
-                    h('Icon', {
-                        props: {
-                            type: 'social-buffer'
-                        },
-                        style: {
-                            marginRight: '5px'
-                        }
-                    }), // 图标
-                    h('span', data.title) // 标题
+            return h('span', { class: 'node-row' }, [
+                h('span', { class: 'node-label' }, [
+                    h('Icon', { props: { type: 'md-server' } }),
+                    h('span', { attrs: { title: data.title } }, data.title)
                 ]),
-                h('span', { // 右边菜单位置
-                    style: {
-                        display: 'inline-block',
-                        float: 'right',
-                        marginRight: '32px'
-                    }
-                }, [
+                h('span', { class: 'node-actions' }, [
                     h('Button', {
-                        attrs: {
-                            title: '断开连接'
-                        },
-                        style: {
-                            marginRight: '3px'
-                        },
-                        props: Object.assign({}, this.buttonProps, {
-                            icon: 'ios-close'
-                        }),
+                        attrs: { title: '断开连接' },
+                        props: Object.assign({}, this.buttonProps, { icon: 'md-power' }),
                         on: {
                             click: () => {
                                 if (data.children.length === 0) {
@@ -1521,30 +2431,21 @@ export default {
                                     this.currentDbNode = null
                                     this.keyFilter = ''
                                     this.keysList = []
-
                                     this.clearAll(data)
                                 }
                             }
                         }
                     }),
                     h('Button', {
-                        attrs: {
-                            title: '删除链接'
-                        },
-                        style: {
-                            marginRight: '3px'
-                        },
-                        props: Object.assign({}, this.buttonProps, {
-                            icon: 'ios-trash-outline'
-                        }),
+                        attrs: { title: '删除连接' },
+                        class: 'danger',
+                        props: Object.assign({}, this.buttonProps, { icon: 'md-trash' }),
                         on: {
                             click: () => {
-                                this.confirmModalText = '是否要删除链接信息?'
+                                this.confirmModalText = '是否要删除"' + data.title + '"的连接信息?'
                                 this.confirmModal = true
                                 this.confirmModalEvent = () => {
-                                    Api.removeConnection({
-                                        id: data.data.id
-                                    }, (res) => {
+                                    Api.removeConnection({ id: data.data.id }, (res) => {
                                         this.confirmModal = false
                                         if (res.status !== 200) {
                                             this.$Message.error(res.msg)
@@ -1690,7 +2591,7 @@ export default {
                 this.keyCursor = payload.cursor || '0'
                 this.currentTotalKeyNum = payload.count || keys.length
                 item.count = this.currentTotalKeyNum
-                this.updateDbNodeTitle(item)
+                this.updateDbNodeTitle(item, this.currentTotalKeyNum)
             })
         },
         // 继续拉取下一页 key
@@ -1710,10 +2611,13 @@ export default {
             this.keysList = []
             this.loadKeysPage(item, '0')
         },
-        updateDbNodeTitle(item) {
-            if (item && !item.title.includes('🔥')) {
-                item.title += ' 🔥'
-            }
+        // 刷新 DB 节点标题里的 key 数量: "DB0 (12)" -> "DB0 (88)"
+        updateDbNodeTitle(item, count) {
+            if (!item) return
+            const total = typeof count === 'number' ? count : item.count
+            if (typeof total !== 'number') return
+            item.count = total
+            item.title = 'DB' + item.db + ' (' + total + ')'
         },
         loadData(item, callback) {
             switch (item.action) {
@@ -1737,22 +2641,18 @@ export default {
                                         redis_id: item.data.id, // 继续redis_id
                                         action: 'select_db',
                                         render: (h, { root, node, data }) => {
-                                            return h('span', { style: { display: 'inline-block', width: '100%' } }, [
-                                                h('span', [
-                                                    h('Icon', { props: { type: 'ios-trophy-outline' }, style: { marginRight: '5px' } }), // 图标
-                                                    h('span', { on: { click: () => this.clickEvent(node) } }, data.title) // 标题
+                                            return h('span', { class: 'node-row' }, [
+                                                h('span', { class: 'node-label' }, [
+                                                    h('Icon', { props: { type: 'md-albums' } }),
+                                                    h('span', {
+                                                        attrs: { title: data.title },
+                                                        on: { click: () => this.clickEvent(node) }
+                                                    }, data.title)
                                                 ]),
-                                                h('span', { style: { display: 'inline-block', float: 'right', marginRight: '32px' } }, [
-                                                    // h('Button', {
-                                                    //   attrs: {title: '刷新'},
-                                                    //   style: {marginRight: '3px'},
-                                                    //   props: Object.assign({}, this.buttonProps, {icon: 'ios-sync'}),
-                                                    //   on: {click: () => this.clickEvent(node)}
-                                                    // }),
+                                                h('span', { class: 'node-actions' }, [
                                                     h('Button', {
                                                         attrs: { title: '添加新数据' },
-                                                        style: { marginRight: '3px' },
-                                                        props: Object.assign({}, this.buttonProps, { icon: 'ios-add' }),
+                                                        props: Object.assign({}, this.buttonProps, { icon: 'md-add' }),
                                                         on: {
                                                             click: () => {
                                                                 this.newValue.db = data.db
@@ -1767,10 +2667,11 @@ export default {
                                                     }),
                                                     h('Button', {
                                                         attrs: { title: '清空数据库' },
-                                                        props: Object.assign({}, this.buttonProps, { icon: 'ios-trash-outline' }),
+                                                        class: 'danger',
+                                                        props: Object.assign({}, this.buttonProps, { icon: 'md-trash' }),
                                                         on: {
                                                             click: () => {
-                                                                this.confirmModalText = '是否要清空"' + this.currentConnection + '::DB(' + data.db + ')"数据库?'
+                                                                this.confirmModalText = '是否要清空 "' + (this.currentConnection || '') + ' / DB(' + data.db + ')" 数据库? 该操作不可撤销。'
                                                                 this.confirmModal = true
                                                                 this.confirmModalEvent = () => {
                                                                     Api.flushDB({
@@ -1785,7 +2686,6 @@ export default {
                                                                             this.currentConnectionId = data.redis_id
                                                                             this.currentDbIndex = data.db
                                                                             this.clearCurrentTabs()
-                                                                            // 同步 DB 节点的 key 统计数
                                                                             data.count = 0
                                                                             data.title = 'DB' + data.db + ' (0)'
                                                                         }
@@ -1821,7 +2721,7 @@ export default {
                         if (!this.tabs.hasOwnProperty(this.getTabsKey())) {
                             this.$set(this.tabs, this.getTabsKey(), { keys: {} })
                         }
-                        this.updateDbNodeTitle(item)
+                        this.updateDbNodeTitle(item, res.data.length)
                         let data = []
                         // res.data = Array.from(new Set(res.data))
                         for (let i in res.data) {
@@ -1857,65 +2757,34 @@ export default {
                     break
             }
         },
+        refreshEditors() {
+            ['stringCodeMirror', 'otherCodeMirror'].forEach((name) => {
+                const refs = this.$refs[name]
+                if (!refs) return
+                ;(Array.isArray(refs) ? refs : [refs]).forEach((instance) => {
+                    if (instance && instance.codemirror) instance.codemirror.refresh()
+                })
+            })
+        },
         keyRenderFunc(h, { root, node, data }) {
-            // console.log(data.title)
-            return h('span', {
-                style: {
-                    display: 'inline-block',
-                    width: '100%',
-                    position: 'relative'
-                },
-                on: {
-                    mouseenter: () => { this.hoverKey = data.title },
-                    mouseleave: () => { if (this.hoverKey === data.title) this.hoverKey = '' }
-                }
-            }, [
-                h('span', [
-                    h('Icon', {
-                        props: {
-                            type: 'social-buffer'
-                        },
-                        style: {
-                            marginRight: '5px'
-                        }
-                    }), // 图标
-                    h('span', {
-                        // 用文本节点渲染, 避免 innerHTML 触发额外的 HTML 解析
-                        domProps: {
-                            textContent: this.smllKey(data.title)
-                        },
-                        on: {
-                            click: () => {
-                                let nodes = []
-                                nodes.push(data)
-                                this.cliOpen = false
-                                this.selectChange(nodes)  // 执行定义方法
-                            }
-                        }
-                    }) // 标题
-                ]),
-                h('span', { // 右边菜单位置
-                    style: {
-                        display: 'inline-block',
-                        float: 'right',
-                        marginRight: '32px',
-                        position: 'absolute',
-                        zIndex: 30,
-                        right: 0,
-                        visibility: this.hoverKey === data.title ? 'visible' : 'hidden'
-                    },
+            return h('span', { class: 'node-row' }, [
+                h('span', {
+                    class: 'node-label',
                     on: {
-                        mouseenter: () => { this.hoverKey = data.title },
-                        mouseleave: () => { if (this.hoverKey === data.title) this.hoverKey = '' }
+                        click: () => {
+                            this.cliOpen = false
+                            this.selectChange([data])
+                        }
                     }
                 }, [
+                    h('Icon', { props: { type: 'md-key' } }),
+                    h('span', { attrs: { title: data.title } }, this.smllKey(data.title))
+                ]),
+                h('span', { class: 'node-actions' }, [
                     h('Button', {
-                        attrs: {
-                            title: '删除键'
-                        },
-                        props: Object.assign({}, this.buttonProps, {
-                            icon: 'ios-remove'
-                        }),
+                        attrs: { title: '删除键' },
+                        class: 'danger',
+                        props: Object.assign({}, this.buttonProps, { icon: 'md-close' }),
                         on: {
                             click: () => {
                                 this.removeKey(data.title, () => {
@@ -1931,6 +2800,10 @@ export default {
         }
     },
     watch: {
+        // tab 切换后 CodeMirror 需要重新测量, 否则宽高还是隐藏时的旧值
+        currentKey() {
+            this.$nextTick(this.refreshEditors)
+        },
         // 切换连接/DB 时重置左侧 key 列表与选中态, 避免残留上一个库的数据
         getTabsKey(newVal, oldVal) {
             if (newVal !== oldVal) {
@@ -1954,133 +2827,4 @@ export default {
     }
 }
 </script>
-
-<style>
-.infinite-list .infinite-list-item {
-    display: flex;
-    padding: 5px 10px;
-    background: #e8f3fe;
-    margin: 10px;
-    color: #7dbcfc;
-}
-
-.ivu-btn-icon-only.ivu-btn-small {
-    border-radius: 0;
-}
-
-.info .ivu-table {
-    overflow-y: auto;
-    overflow-x: hidden;
-}
-
-.ivu-table {
-    overflow: hidden;
-}
-
-.ivu-tabs-no-animation>.ivu-tabs-content {
-    height: 100%;
-}
-
-.ivu-btn-icon-only.ivu-btn-small {
-    padding: 0 2px 0;
-    font-size: 10px;
-}
-
-.ivu-menu-vertical.ivu-menu-light:after {
-    width: 0;
-}
-
-.ivu-menu {
-    z-index: 100;
-}
-
-.key-list .ivu-list-header {
-    padding: 0;
-}
-
-.key-list .ivu-list-small .ivu-list-item {
-    padding: 3px;
-    font-size: 12px;
-}
-
-.key-list .ivu-list-small .ivu-list-item-meta-title {
-    font-size: 12px;
-    font-weight: normal;
-    width: 250px;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-}
-
-.key-list .ivu-list-small .ivu-list-item-action>li {
-    font-size: 12px;
-    font-weight: normal;
-}
-
-.key-more {
-    height: 26px;
-    line-height: 26px;
-    text-align: center;
-    font-size: 12px;
-    color: #2d8cf0;
-    cursor: pointer;
-    border-top: 1px solid #eee;
-}
-
-.key-more:hover {
-    background: #f7f7f7;
-}
-
-.key-list .ivu-input {
-    border-left: none;
-    border-right: none;
-    border-top: none;
-    border-radius: 0;
-}
-
-.key-list .ivu-list-item-action {
-    margin-left: 0;
-}
-
-.showJsonModal .ivu-modal-body {
-    padding: 0;
-}
-
-.vue-codemirror {
-    margin-top: 10px;
-    border: 1px solid #dcdee2;
-    margin-bottom: 10px;
-}
-
-.CodeMirror {
-    height: 550px;
-}
-
-.moreKeyBox .CodeMirror {
-    height: 300px;
-}
-
-.ivu-layout-header {
-    height: 40px;
-    line-height: 34px;
-}
-
-.ivu-tabs-bar {
-    margin-bottom: 8px;
-}
-
-.fullScreenBtn {
-    position: absolute;
-    right: 20px;
-    top: 100px;
-    z-index: 10;
-}
-
-.fullScreenBtn2 {
-    position: absolute;
-    right: 20px;
-    top: 360px;
-    z-index: 10;
-}
-</style>
 

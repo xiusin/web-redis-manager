@@ -1,17 +1,12 @@
 <style scoped lang="less" rel="stylesheet/less">
+  @import './rdm.less';
+
   .app-main {
     width: 100%;
     height: 100%;
-    overflow: auto;
-    background: #ffffff;
+    overflow: hidden;
+    background: @app-bg;
   }
-
-  .ivu-btn-icon-only.ivu-btn-small {
-    border-radius: 0;
-  }
-
-
-
 </style>
 
 <template>
@@ -31,4 +26,3 @@
     }
   }
 </script>
-

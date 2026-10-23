@@ -1,6 +1,5 @@
 <template>
-    <Table size="small" :columns="slowLogColumns" :data="slowLogs" :stripe="true" :border="true" style="height: 100%">
-
+    <Table class="rdm-slowlog" size="small" :columns="slowLogColumns" :data="slowLogs" stripe empty-text="暂无慢查询记录">
     </Table>
 </template>
 
@@ -18,25 +17,26 @@ export default {
         return {
             slowLogColumns: [
                 {
-                    title: 'DATE TIME',
+                    title: '执行时间',
                     key: 'time',
                     width: 170
                 },
                 {
-                    title: 'TIME(μs)',
+                    title: '耗时(μs)',
                     key: 'used_time',
                     width: 120,
                     sortable: true
                 },
                 {
-                    title: 'TIME(s)',
+                    title: '耗时(s)',
                     key: 'used_time_s',
-                    width: 120,
+                    width: 110,
                     sortable: true
                 },
                 {
-                    title: 'COMMAND',
-                    key: 'command'
+                    title: '命令',
+                    key: 'command',
+                    ellipsis: true
                 }
             ]
         }
@@ -44,4 +44,9 @@ export default {
 }
 </script>
 
-<style scoped></style>
+<style scoped>
+/* 高度由 .rdm-info-panel 的 flex 布局撑满 */
+.rdm-slowlog .ivu-table-wrapper {
+    height: 100%;
+}
+</style>

@@ -1,23 +1,20 @@
 <template>
-  <Modal v-model="addRowModal" width="360">
-    <p slot="header" style="color:#f60;">
-      <Icon type="ios-information-circle"></Icon>
-      <span>{{ rowValue.key }} 添加行操作</span>
-    </p>
-    <div>
-      <Input v-model="rowValue.newRowKey" style="margin-bottom: 5px" v-if="rowValue.data.type === 'hash'"
-             placeholder="请输入新key"></Input>
-      <Input v-model="rowValue.newRowKey" style="margin-bottom: 5px" v-if="rowValue.data.type === 'zset'"
-             placeholder="请输入分值"></Input>
-      <Input v-model="rowValue.newRowValue" type="textarea" placeholder="请输入数据"></Input>
+  <Modal v-model="addRowModal" width="440">
+    <div slot="header" class="rdm-modal-title">
+      <Icon type="md-add" /> 插入一行
+      <small>{{ rowValue.key }}</small>
     </div>
-    <div slot="footer">
-      <Row :gutter="24">
-        <Col span="24">
-          <Button type="primary" style="float: right" size="small" @click="updateValue(rowValue.key, rowValue, 'addrow')">确定
-          </Button>
-        </Col>
-      </Row>
+    <div>
+      <Input v-model="rowValue.newRowKey" style="margin-bottom: 8px" v-if="rowValue.data.type === 'hash'"
+             placeholder="请输入新 key"></Input>
+      <Input v-model="rowValue.newRowKey" style="margin-bottom: 8px" v-if="rowValue.data.type === 'zset'"
+             placeholder="请输入分值"></Input>
+      <Input v-model="rowValue.newRowValue" type="textarea" :autosize="{ minRows: 4, maxRows: 8 }"
+             placeholder="请输入数据"></Input>
+    </div>
+    <div slot="footer" class="rdm-modal-footer">
+      <Button @click="addRowModal = false">取消</Button>
+      <Button type="primary" @click="updateValue(rowValue.key, rowValue, 'addrow')">确定</Button>
     </div>
   </Modal>
 </template>
@@ -35,19 +32,15 @@ export default {
       default: () => {}
     }
   },
-  data () {
+  data() {
     return {
       addRowModal: true
     }
   },
   watch: {
-    addRowModal (newVal) {
+    addRowModal(newVal) {
       this.$emit('update:addRowModal', newVal)
     }
   }
 }
 </script>
-
-<style scoped>
-
-</style>

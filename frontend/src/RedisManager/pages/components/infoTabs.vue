@@ -1,112 +1,327 @@
-<template>
-    <Tabs v-model="tab" :animated="false" style="height: 100%; width: calc(100% - 205px)">
-        <TabPane label="Info" name="first" style="height: 100%; overflow-y: auto;">
-            <div class='serverInfo'>
-                <Row :gutter="3">
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">Version</p>
-                            <p>{{ info.version }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">Memory</p>
-                            <p>{{ info.memory }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">Client</p>
-                            <p>{{ info.clientNum }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">KEY</p>
-                            <p>{{ info.keyNum }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">Cpu Rate</p>
-                            <p>{{ info.cpuRate }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                    <Col span="4">
-                    <div>
-                        <Card :bordered="false">
-                            <p slot="title">Hit Ratio</p>
-                            <p>{{ info.ratio }}</p>
-                        </Card>
-                    </div>
-                    </Col>
-                </Row>
-            </div>
-            <server-info :serverInfo="serverInfo" />
-        </TabPane>
-        <TabPane label="Config" name="second" style="height: 100%">
-            <Table size="small" :columns="serverConfigColumns" :data="serverConfig" :stripe="true" :border="true"
-                style="height: 100%"></Table>
-        </TabPane>
-        <TabPane label="SlowLog" name="three" style="height: 100%">
-            <slow-log :slow-logs="slowLogs" />
-        </TabPane>
-        <TabPane label="Clients" name="four" style="height: 100%; overflow-y: auto;">
-            <div style="clear: both;">
-                <Table size="small" :columns="clientColumns" :data="clientData" :stripe="true" :border="true"
-                    style="height: 100%">
-                </Table>
-                <div style="margin: 10px;overflow: hidden" v-if="this.clientFullData.length > clientPager.size">
-                    <div style="float: right;">
-                        <Page :total="clientPager.total" size="small" :current.sync="clientPager.current"
-                            :page-size="clientPager.size" @on-change="clientChangePage">
-                        </Page>
-                    </div>
-                </div>
-            </div>
-        </TabPane>
-        <TabPane label="Charts" name="five" style="height: 100%; overflow-y: auto;">
-            <Row :gutter="1" class="chartBox">
-                <Col span="12">
-                <div style="width: 100%; height: 300px">
-                    <h3>CPU</h3>
-                    <v-chart class="chart" :option="cpuOption" />
-                </div>
-                </Col>
-                <Col span="12">
-                <div style="width: 100%; height: 300px">
-                    <h3>Key数</h3>
-                    <v-chart class="chart" :option="keyOption" />
-                </div>
-                </Col>
-                <Col span="12">
-                <div style="width: 100%; height: 300px">
-                    <h3>内存使用</h3>
-                    <v-chart class="chart" :option="memOption" />
-                </div>
-                </Col>
-                <Col span="12">
-                <div style="width: 100%; height: 300px">
-                    <h3>连接数</h3>
-                    <v-chart class="chart" :option="connOption" />
-                </div>
-                </Col>
-            </Row>
-        </TabPane>
-    </Tabs>
-</template>
+<style lang="less" rel="stylesheet/less">
+    @import '../../theme.less';
 
+    .rdm-info {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+
+        .ivu-tabs {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .ivu-tabs-bar {
+            margin-bottom: 12px;
+            border-bottom: 1px solid @ink-100;
+        }
+
+        .ivu-tabs-nav-container {
+            height: 36px;
+        }
+
+        .ivu-tabs-tab {
+            height: 36px;
+            padding: 0 12px;
+            color: @ink-400;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .ivu-tabs-tab-active,
+        .ivu-tabs-tab-active:hover {
+            color: @brand;
+            font-weight: 600;
+        }
+
+        .ivu-tabs-ink-bar {
+            height: 2px;
+            background: @brand;
+        }
+
+        .ivu-tabs-content {
+            flex: 1;
+            min-height: 0;
+        }
+
+        .ivu-tabs-tabpane {
+            height: 100%;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+    }
+
+    .rdm-metrics {
+        display: grid;
+        // 6 个指标在宽屏一行、窄屏两行; 用 6 列等分保证不出现半行留白
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+
+        @media (max-width: 1280px) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        @media (max-width: 720px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .metric {
+            padding: 12px 14px;
+            border: 1px solid @ink-100;
+            border-radius: @radius;
+            background: @surface;
+            box-shadow: @shadow-xs;
+            transition: box-shadow 0.15s ease, transform 0.15s ease;
+
+            &:hover {
+                box-shadow: @shadow-sm;
+                transform: translateY(-1px);
+            }
+
+            .metric-label {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+                margin-bottom: 8px;
+                color: @ink-400;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+
+                .ivu-icon {
+                    font-size: 13px;
+                    color: @ink-300;
+                }
+            }
+
+            .metric-value {
+                color: @ink-900;
+                font-family: @font-mono;
+                font-size: 19px;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+    }
+
+    .rdm-info-panel {
+        display: flex;
+
+        .ivu-table th .ivu-table-cell {
+            white-space: nowrap;
+        }
+
+        flex-direction: column;
+        border: 1px solid @ink-100;
+        border-radius: @radius;
+        background: @surface;
+        box-shadow: @shadow-xs;
+        overflow: hidden;
+
+        .ivu-table-wrapper {
+            flex: 1;
+            min-height: 0;
+            border: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ivu-table {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .ivu-table-body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+        }
+    }
+
+    .rdm-charts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        gap: 12px;
+
+        .chart-card {
+            border: 1px solid @ink-100;
+            border-radius: @radius;
+            background: @surface;
+            box-shadow: @shadow-xs;
+            overflow: hidden;
+        }
+
+        .chart-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            border-bottom: 1px solid @ink-100;
+            color: @ink-600;
+            font-size: 12px;
+            font-weight: 600;
+
+            .unit {
+                color: @ink-300;
+                font-family: @font-mono;
+                font-size: 11px;
+                font-weight: 400;
+            }
+        }
+
+        .chart {
+            height: 260px;
+        }
+    }
+
+    .serverInfo {
+        .ivu-collapse {
+            border: 1px solid @ink-100;
+            border-radius: @radius;
+            background: @surface;
+            overflow: hidden;
+            box-shadow: @shadow-xs;
+        }
+
+        .ivu-collapse-header {
+            color: @ink-600;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .ivu-collapse-content {
+            background: @surface;
+        }
+
+        pre {
+            margin: 0;
+            color: @ink-500;
+            font-family: @font-mono;
+            font-size: 12px;
+            line-height: 1.8;
+            user-select: text;
+        }
+    }
+
+    .rdm-toolbar-inline {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+
+        .spacer {
+            flex: 1;
+        }
+
+        .hint {
+            color: @ink-300;
+            font-size: 11px;
+        }
+    }
+</style>
+<template>
+    <div class="rdm-info">
+        <Tabs v-model="tab" :animated="false">
+            <TabPane label="概览" name="first">
+                <div style="flex:1;min-height:0;overflow-y:auto;">
+                    <div class="rdm-metrics">
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-pricetag" /> Version</div>
+                            <div class="metric-value">{{ info.version }}</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-cube" /> Memory</div>
+                            <div class="metric-value">{{ info.memory }}</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-people" /> Clients</div>
+                            <div class="metric-value">{{ info.clientNum }}</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-key" /> Keys</div>
+                            <div class="metric-value">{{ info.keyNum }}</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-speedometer" /> CPU Rate</div>
+                            <div class="metric-value">{{ info.cpuRate }}</div>
+                        </div>
+                        <div class="metric">
+                            <div class="metric-label"><Icon type="md-trending-up" /> Hit Ratio</div>
+                            <div class="metric-value">{{ info.ratio }}</div>
+                        </div>
+                    </div>
+                    <server-info :serverInfo="serverInfo" />
+                </div>
+            </TabPane>
+
+            <TabPane label="配置" name="second">
+                <div class="rdm-info-panel" style="flex:1;min-height:0;">
+                    <Table size="small" :columns="serverConfigColumns" :data="serverConfig" stripe></Table>
+                </div>
+            </TabPane>
+
+            <TabPane label="慢查询" name="three">
+                <div class="rdm-info-panel" style="flex:1;min-height:0;">
+                    <slow-log :slow-logs="slowLogs" />
+                </div>
+            </TabPane>
+
+            <TabPane label="客户端" name="four">
+                <div class="rdm-toolbar-inline">
+                    <span class="hint">每 2 秒自动刷新客户端列表</span>
+                    <span class="spacer"></span>
+                    <Button size="small" :type="stopInterval ? 'primary' : 'default'"
+                        :icon="stopInterval ? 'md-refresh' : 'md-pause'" @click="stopInterval = !stopInterval">
+                        {{ stopInterval ? '恢复刷新' : '暂停刷新' }}
+                    </Button>
+                </div>
+                <div class="rdm-info-panel" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                    <Table size="small" :columns="clientColumns" :data="clientData" stripe></Table>
+                </div>
+                <div style="display:flex;justify-content:flex-end;padding:10px 0 0"
+                    v-if="clientFullData.length > clientPager.size">
+                    <Page :total="clientPager.total" size="small" :current.sync="clientPager.current"
+                        :page-size="clientPager.size" @on-change="clientChangePage" show-total>
+                    </Page>
+                </div>
+            </TabPane>
+
+            <TabPane label="性能图表" name="five">
+                <div style="flex:1;min-height:0;overflow-y:auto;">
+                    <div class="rdm-charts">
+                        <div class="chart-card">
+                            <div class="chart-title">CPU 使用<span class="unit">%</span></div>
+                            <v-chart class="chart" :option="cpuOption" autoresize />
+                        </div>
+                        <div class="chart-card">
+                            <div class="chart-title">Key 数量<span class="unit">个</span></div>
+                            <v-chart class="chart" :option="keyOption" autoresize />
+                        </div>
+                        <div class="chart-card">
+                            <div class="chart-title">内存占用<span class="unit">MB</span></div>
+                            <v-chart class="chart" :option="memOption" autoresize />
+                        </div>
+                        <div class="chart-card">
+                            <div class="chart-title">连接数<span class="unit">个</span></div>
+                            <v-chart class="chart" :option="connOption" autoresize />
+                        </div>
+                    </div>
+                </div>
+            </TabPane>
+        </Tabs>
+    </div>
+</template>
 <script>
 
 import { use } from 'echarts/core'
@@ -147,6 +362,13 @@ export default {
     },
     data() {
         return {
+            // 所有图表共用的坐标轴/网格样式, 避免四条曲线各写一套
+            axisBase: {
+                axisLine: { lineStyle: { color: '#eaecf0' } },
+                axisTick: { show: false },
+                axisLabel: { color: '#98a2b3', fontSize: 10, hideOverlap: true },
+                splitLine: { lineStyle: { color: '#f2f4f7' } }
+            },
             infoCollapse: 'Server',
             clientTimer: null,
             infoTimer: null,
@@ -163,31 +385,24 @@ export default {
             connData: [],
             keyNumData: [],
             connOption: {
-                xAxis: {
-                    type: 'category',
-                    boundaryGap: false,
-                    data: this.connData
-                },
-                yAxis: {
-                    type: 'value'
-                },
+                grid: { left: 56, right: 18, top: 18, bottom: 28, containLabel: true },
+                xAxis: Object.assign({ type: 'category', boundaryGap: false, data: this.connData }, this.axisBase),
+                yAxis: Object.assign({ type: 'value' }, this.axisBase),
                 series: [
                     {
                         data: [],
                         type: 'line',
-                        smooth: true
+                        smooth: true,
+                        symbol: 'none',
+                        lineStyle: { width: 2, color: '#2f6bff' },
+                        areaStyle: { color: 'rgba(47,107,255,0.10)' }
                     }
                 ]
             },
             keyOption: {
-                xAxis: {
-                    type: 'category',
-                    boundaryGap: false,
-                    data: this.timeLineData
-                },
-                yAxis: {
-                    type: 'value'
-                },
+                grid: { left: 56, right: 18, top: 18, bottom: 28, containLabel: true },
+                xAxis: Object.assign({ type: 'category', boundaryGap: false, data: this.timeLineData }, this.axisBase),
+                yAxis: Object.assign({ type: 'value' }, this.axisBase),
                 series: [
                     {
                         data: this.keyNumData,
@@ -197,19 +412,17 @@ export default {
                 ]
             },
             cpuOption: {
-                xAxis: {
-                    type: 'category',
-                    boundaryGap: false,
-                    data: this.timeLineData
-                },
-                yAxis: {
-                    type: 'value'
-                },
+                grid: { left: 56, right: 18, top: 18, bottom: 28, containLabel: true },
+                xAxis: Object.assign({ type: 'category', boundaryGap: false, data: this.timeLineData }, this.axisBase),
+                yAxis: Object.assign({ type: 'value' }, this.axisBase),
                 series: [
                     {
                         data: [],
                         type: 'line',
-                        smooth: true
+                        smooth: true,
+                        symbol: 'none',
+                        lineStyle: { width: 2, color: '#2f6bff' },
+                        areaStyle: { color: 'rgba(47,107,255,0.10)' }
                     }
                 ]
             },
@@ -217,24 +430,24 @@ export default {
                 tooltip: {
                     trigger: 'axis'
                 },
-                xAxis: {
-                    type: 'category',
-                    boundaryGap: false,
-                    data: this.timeLineData
-                },
-                yAxis: {
-                    type: 'value'
-                },
+                grid: { left: 56, right: 18, top: 18, bottom: 28, containLabel: true },
+                xAxis: Object.assign({ type: 'category', boundaryGap: false, data: this.timeLineData }, this.axisBase),
+                yAxis: Object.assign({ type: 'value' }, this.axisBase),
                 series: [
                     {
                         name: '峰值',
                         type: 'line',
-                        data: this.memData1
+                        data: this.memData1,
+                        symbol: 'none',
+                        lineStyle: { width: 2, color: '#98a2b3' }
                     },
                     {
                         name: '当前',
                         type: 'line',
-                        data: this.memData2
+                        data: this.memData2,
+                        symbol: 'none',
+                        lineStyle: { width: 2, color: '#2f6bff' },
+                        areaStyle: { color: 'rgba(47,107,255,0.10)' }
                     }
                 ]
             },
@@ -253,85 +466,72 @@ export default {
             ],
             clientColumns: [
                 {
-                    title: 'IP',
+                    title: 'IP:PORT',
                     key: 'addr',
                     sortable: true,
-                    width: 170
+                    width: 160
                 },
                 {
-                    title: 'NAME',
+                    title: '名称',
+                    key: 'name',
                     sortable: true,
-                    key: 'name'
+                    minWidth: 120
                 },
                 {
-                    title: 'DB INDEX',
+                    title: 'DB',
                     sortable: true,
-                    key: 'db'
+                    key: 'db',
+                    width: 70
                 },
                 {
-                    title: 'COMMAND',
-                    key: 'cmd'
+                    title: '命令',
+                    key: 'cmd',
+                    width: 100
                 },
                 {
-                    title: 'Active Time(s)',
+                    title: '存活(s)',
                     sortable: true,
-                    key: 'age'
+                    key: 'age',
+                    width: 100
                 },
                 {
-                    title: 'Idle Time(s)',
+                    title: '空闲(s)',
                     sortable: true,
-                    key: 'idle'
+                    key: 'idle',
+                    width: 100
                 },
                 {
-                    title: 'Flags',
+                    title: '标记',
                     sortable: true,
-                    key: 'flags'
+                    key: 'flags',
+                    width: 80
                 },
                 {
-                    renderHeader: (h, params) => {
-                        return h('Button', {
-                            props: {
-                                type: 'primary',
-                                size: 'small'
-                            },
-                            on: {
-                                click: () => {
-                                    this.stopInterval = !this.stopInterval
-                                }
-                            }
-                        }, this.stopInterval ? 'Refresh' : 'Stop')
-                    },
+                    title: '操作',
                     key: 'action',
                     fixed: 'right',
-                    width: 95,
+                    width: 90,
+                    align: 'center',
                     render: (h, params) => {
-                        let isLocal = params.row.name.indexOf('RDM-') > -1
-                        return !isLocal ? h('div', {
-                            style: {
-                                textAlign: 'center'
-                            }
-                        }, [
-                            h('Button', {
-                                props: {
-                                    type: 'primary',
-                                    size: 'small'
-                                },
-                                on: {
-                                    click: () => {
-                                        Api.sendCommand({
-                                            command: '["CLIENT", "KILL", "' + params.row.addr + '"]',
-                                            id: this.currentConnectionId
-                                        }, (data) => {
-                                            if (data.status === 200 && data.data === 'OK') {
-                                                this.$Message.success('关闭客户端连接成功')
-                                            } else {
-                                                this.$Message.error('关闭客户端失败' + data.msg)
-                                            }
-                                        })
-                                    }
+                        const isLocal = (params.row.name || '').indexOf('RDM-') > -1
+                        if (isLocal) return h('span', { style: { color: '#98a2b3' } }, '-')
+                        return h('Button', {
+                            props: { type: 'error', size: 'small', ghost: true },
+                            on: {
+                                click: () => {
+                                    Api.sendCommand({
+                                        command: '["CLIENT", "KILL", "' + params.row.addr + '"]',
+                                        id: this.currentConnectionId
+                                    }, (data) => {
+                                        if (data.status === 200 && data.data === 'OK') {
+                                            this.$Message.success('关闭客户端连接成功')
+                                        } else {
+                                            this.$Message.error('关闭客户端失败' + data.msg)
+                                        }
+                                    })
                                 }
-                            }, '关闭')
-                        ]) : ''
+                            }
+                        }, 'Kill')
                     }
                 }
             ],
@@ -547,29 +747,3 @@ export default {
 }
 </script>
 
-<style>
-.serverInfo .ivu-card-head {
-    text-align: center;
-}
-
-.serverInfo .ivu-card-body {
-    text-align: center;
-}
-
-.chartBox {
-    text-align: center;
-}
-
-.chartBox>div {
-    border: 1px solid #ccc;
-    margin: 10px 2.5%;
-    width: 45%;
-}
-
-.chartBox h3 {
-    height: 30px;
-    line-height: 30px;
-    text-align: center;
-    border-bottom: 1px solid #ccc;
-}
-</style>

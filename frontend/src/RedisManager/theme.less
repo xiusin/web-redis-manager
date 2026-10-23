@@ -1,0 +1,241 @@
+// ---------------------------------------------
+// 全局主题层: 覆盖 iView 默认皮肤, 统一成产品化外观
+// 注意: 这里面全是全局选择器, 不要写成 scoped
+// ---------------------------------------------
+@import './rdm.less';
+
+// ---------- 基础排版 ----------
+.ivu-btn,
+.ivu-input,
+.ivu-select,
+.ivu-table,
+.ivu-modal,
+.ivu-tabs,
+.ivu-tree,
+.ivu-tooltip-inner,
+.ivu-poptip,
+.ivu-message-notice-content,
+.ivu-dropdown-menu {
+  font-family: @font-sans;
+}
+
+.ivu-btn {
+  border-radius: @radius-sm;
+  font-weight: 500;
+  box-shadow: @shadow-xs;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+
+  &-primary {
+    background: @brand;
+    border-color: @brand;
+
+    &:hover {
+      background: @brand-hover;
+      border-color: @brand-hover;
+    }
+  }
+
+  &-text {
+    box-shadow: none;
+    color: @ink-500;
+
+    &:hover {
+      color: @brand;
+      background: @brand-soft;
+    }
+  }
+
+  &-ghost {
+    box-shadow: none;
+  }
+
+  &-default {
+    color: @ink-600;
+    border-color: @ink-200;
+
+    &:hover {
+      color: @brand;
+      border-color: fade(@brand, 45%);
+    }
+  }
+}
+
+.ivu-btn-group .ivu-btn:first-child {
+  border-radius: @radius-sm 0 0 @radius-sm;
+}
+
+.ivu-btn-group .ivu-btn:last-child {
+  border-radius: 0 @radius-sm @radius-sm 0;
+}
+
+// ---------- 输入类 ----------
+.ivu-input,
+.ivu-select-selection,
+.ivu-input-group-prepend,
+.ivu-input-group-append {
+  border-radius: @radius-sm;
+  border-color: @ink-200;
+}
+
+.ivu-input:focus,
+.ivu-select-visible .ivu-select-selection {
+  box-shadow: 0 0 0 3px @brand-soft;
+  border-color: fade(@brand, 55%);
+}
+
+.ivu-input::placeholder {
+  color: @ink-300;
+}
+
+.ivu-input-group-prepend,
+.ivu-input-group-append {
+  background: @ink-50;
+  color: @ink-400;
+  font-size: 12px;
+}
+
+// ---------- 表格 ----------
+.ivu-table {
+  color: @ink-600;
+  font-size: 12px;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+
+  th {
+    background: @ink-50;
+    color: @ink-400;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border-bottom: 1px solid @ink-100;
+  }
+
+  td {
+    border-bottom: 1px solid @ink-100;
+  }
+
+  &-border {
+    border: none;
+
+    th,
+    td {
+      border-right: none;
+    }
+  }
+
+  &-stripe .ivu-table-row:nth-child(2n) td {
+    background: #fbfcfe;
+  }
+
+  &-row:hover td {
+    background: @brand-soft !important;
+  }
+}
+
+// ---------- 弹窗 ----------
+.ivu-modal-content {
+  border-radius: @radius-lg;
+  box-shadow: @shadow-lg;
+  overflow: hidden;
+}
+
+.ivu-modal-header,
+.ivu-modal-footer {
+  background: @surface;
+  border-color: @ink-100;
+}
+
+.ivu-modal-header {
+  padding: 16px 20px;
+}
+
+.ivu-modal-body {
+  padding: 20px;
+}
+
+.ivu-modal-mask {
+  background: rgba(15, 23, 41, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+// 弹窗内的标题统一成产品化样式, 不靠行内 style
+.rdm-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: @ink-900;
+  font-size: 14px;
+  font-weight: 600;
+
+  .ivu-icon {
+    color: @brand;
+    font-size: 16px;
+  }
+
+  small {
+    margin-left: 4px;
+    color: @ink-300;
+    font-weight: 400;
+  }
+}
+
+.rdm-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+// ---------- 表单 ----------
+.ivu-form-item-label {
+  color: @ink-500;
+  font-weight: 500;
+}
+
+// ---------- 其它零散组件 ----------
+.ivu-radio-group-button .ivu-radio-wrapper {
+  border-radius: @radius-sm !important;
+  color: @ink-500;
+}
+
+.ivu-radio-group-button .ivu-radio-wrapper-checked {
+  background: @brand;
+  border-color: @brand;
+  box-shadow: -1px 0 0 0 @brand;
+}
+
+.ivu-switch {
+  border-radius: 12px;
+}
+
+.ivu-card {
+  border-radius: @radius-lg;
+  box-shadow: @shadow-xs;
+}
+
+.ivu-page {
+  font-size: 12px;
+}
+
+.ivu-page-item,
+.ivu-page-prev,
+.ivu-page-next {
+  border-radius: @radius-sm;
+}
+
+.ivu-message-notice-content {
+  border-radius: @radius;
+  box-shadow: @shadow-md;
+}
+
+.ivu-tooltip-inner {
+  border-radius: @radius-sm;
+  font-size: 12px;
+}
+
+.ivu-progress-bg {
+  background: @brand;
+}
