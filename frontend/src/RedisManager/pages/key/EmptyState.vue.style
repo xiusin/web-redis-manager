@@ -1,0 +1,121 @@
+// 空状态引导
+.rdm-empty {
+    display: flex;
+    flex: 1;
+    user-select: none;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px;
+    overflow-y: auto;
+
+    &__inner {
+        width: 100%;
+        max-width: 460px;
+    }
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 26px;
+    }
+
+    &__logo {
+        width: 42px;
+        height: 42px;
+        flex: 0 0 42px;
+        opacity: 0.95;
+    }
+
+    &__title {
+        color: @ink-900;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.5;
+    }
+
+    &__sub {
+        margin-top: 2px;
+        color: @ink-300;
+        font-family: @font-mono;
+        font-size: 11px;
+    }
+}
+
+// 步骤列表: 序号 + 标题 + 说明, 左侧一条竖线串起来
+
+.rdm-steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    position: relative;
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: 11px;
+        top: 12px;
+        bottom: 12px;
+        width: 1px;
+        background: @line;
+    }
+
+    li {
+        position: relative;
+        display: flex;
+        gap: 14px;
+        padding: 9px 0;
+
+        .no {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 23px;
+            height: 23px;
+            flex: 0 0 23px;
+            border: 1px solid @line-strong;
+            border-radius: 50%;
+            background: @surface;
+            color: @ink-400;
+            font-family: @font-mono;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            padding-top: 1px;
+
+            b {
+                color: @ink-700;
+                font-size: 12.5px;
+                font-weight: 600;
+            }
+
+            span {
+                color: @ink-400;
+                font-size: 12px;
+                line-height: 1.6;
+            }
+        }
+
+        kbd {
+            padding: 0 4px;
+            border: 1px solid @line-strong;
+            border-bottom-width: 2px;
+            border-radius: @radius-xs;
+            background: @ink-50;
+            font-family: @font-mono;
+            font-size: 10px;
+            color: @ink-500;
+        }
+    }
+}
+
+// 浮层面板 (PubSub / Info)

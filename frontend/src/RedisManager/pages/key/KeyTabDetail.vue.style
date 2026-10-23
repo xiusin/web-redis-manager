@@ -1,0 +1,589 @@
+// key 详情: 工具条 / string 编辑器 / 集合表格
+.rdm-tabpane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+}
+
+.rdm-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: @quickbar-height;
+    flex: 0 0 @quickbar-height;
+    padding: 0 14px;
+    border-bottom: 1px solid @line;
+    background: @surface;
+
+    &__key {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 0 1 auto;
+
+        .key-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-family: @font-mono;
+            font-size: 12px;
+            color: @ink-700;
+        }
+    }
+
+    &__spacer {
+        flex: 1 1 auto;
+        min-width: 12px;
+    }
+
+    // 操作区: 默认弱化, hover 才显形, 避免整条工具条全是按钮
+    &__ops {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: 0 0 auto;
+
+        .ivu-btn {
+            height: 26px;
+            padding: 0 8px;
+            border: none;
+            background: transparent;
+            box-shadow: none;
+            color: @ink-500;
+            font-size: 12px;
+            font-weight: 500;
+            transition: background-color 0.14s ease, color 0.14s ease;
+
+            .ivu-icon {
+                font-size: 13px;
+                color: @ink-400;
+                transition: color 0.14s ease;
+            }
+
+            &:hover {
+                background: @ink-75;
+                color: @ink-800;
+
+                .ivu-icon {
+                    color: @ink-600;
+                }
+            }
+
+            &.is-danger:hover {
+                background: fade(@danger, 9%);
+                color: @danger;
+
+                .ivu-icon {
+                    color: @danger;
+                }
+            }
+        }
+
+        .op-sep {
+            width: 1px;
+            height: 14px;
+            margin: 0 4px;
+            background: @line;
+        }
+    }
+}
+
+.rdm-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: @radius-sm;
+    font-family: @font-mono;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    flex: 0 0 auto;
+
+    &--string { background: fade(@info, 12%); color: darken(@info, 8%); }
+    &--hash { background: fade(@brand, 12%); color: @brand; }
+    &--list { background: fade(@warning, 14%); color: darken(@warning, 12%); }
+    &--set { background: fade(@success, 14%); color: darken(@success, 8%); }
+    &--zset { background: fade(@danger, 12%); color: @danger; }
+    &--stream { background: fade(#7a5af8, 12%); color: #6941c6; }
+    &--default { background: @ink-50; color: @ink-400; }
+}
+
+// 度量块: TTL / SIZE, 用一条细竖线与 key 名分隔
+
+.rdm-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    padding-left: 13px;
+    color: @ink-600;
+    font-family: @font-mono;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 auto;
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 1px;
+        height: 11px;
+        transform: translateY(-50%);
+        background: @line-strong;
+    }
+
+    .label {
+        color: @ink-300;
+        font-family: @font-sans;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+}
+
+.rdm-tabs {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+
+    .ivu-tabs {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+    }
+
+    // 标签条: 轻量下划线, 不做成卡片, 避免与工具条抢重量
+    .ivu-tabs-bar {
+        margin-bottom: 0;
+        padding: 0 10px;
+        background: @surface-sunken;
+        border-bottom: 1px solid @line;
+    }
+
+    .ivu-tabs-nav-container {
+        height: 36px;
+    }
+
+    .ivu-tabs-nav-wrap {
+        margin-bottom: 0;
+    }
+
+    .ivu-tabs-tab {
+        position: relative;
+        height: 36px;
+        margin: 0 2px 0 0;
+        padding: 0 10px;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        color: @ink-400;
+        font-family: @font-mono;
+        font-size: 12px;
+        transition: color 0.14s ease;
+
+        &:hover {
+            color: @ink-700;
+        }
+    }
+
+    .ivu-tabs-tab-active,
+    .ivu-tabs-tab-active:hover {
+        color: @ink-900;
+        font-weight: 600;
+    }
+
+    .ivu-tabs-tab-active::after {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        bottom: 0;
+        height: 2px;
+        border-radius: 2px 2px 0 0;
+        background: @brand;
+    }
+
+    .ivu-tabs-tab .ivu-icon-ios-close {
+        margin-left: 5px;
+        width: 15px;
+        height: 15px;
+        border-radius: @radius-xs;
+        color: @ink-300;
+        font-size: 15px;
+        line-height: 15px;
+        transition: background-color 0.14s ease, color 0.14s ease;
+
+        &:hover {
+            background: @ink-100;
+            color: @ink-700;
+        }
+    }
+
+    .ivu-tabs-ink-bar {
+        display: none;
+    }
+
+    .ivu-tabs-content {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .ivu-tabs-tabpane {
+        height: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+}
+
+// key 详情: string 编辑区
+
+.rdm-editor {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding: 12px;
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        flex: 0 0 28px;
+        padding: 0 2px;
+        margin-bottom: 8px;
+
+        .label {
+            color: @ink-500;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .hint {
+            color: @ink-300;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+    }
+
+    &__body {
+        flex: 1;
+        min-height: 120px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid @line;
+        border-radius: @radius;
+        background: @surface;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease;
+
+        &:focus-within {
+            border-color: fade(@brand, 45%);
+            box-shadow: 0 0 0 3px @brand-soft;
+        }
+
+        .vue-codemirror {
+            flex: 1;
+            min-height: 0;
+        }
+
+        .CodeMirror {
+            height: 100%;
+            font-family: @font-mono;
+            font-size: 12.5px;
+            line-height: 1.75;
+            color: @ink-700;
+            background: transparent;
+        }
+    }
+
+    // 底部操作条: 与编辑区同宽的独立条, 视觉上收住整个面板
+    &__foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex: 0 0 44px;
+        height: 44px;
+        margin-top: 10px;
+        padding: 0 2px;
+        border-top: 1px solid @line;
+
+        .hint {
+            margin-right: auto;
+            color: @ink-300;
+            font-size: 11px;
+        }
+    }
+}
+
+.rdm-split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 12px;
+    padding: 12px;
+
+    &__main {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    &__side {
+        flex: 0 0 236px;
+        width: 236px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+    }
+}
+
+.rdm-sideblock {
+    padding: 12px;
+    border: 1px solid @line;
+    border-radius: @radius;
+    background: @surface;
+
+    &__title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        color: @ink-500;
+        font-size: 12px;
+        font-weight: 600;
+
+        .ivu-icon {
+            color: @ink-300;
+            font-size: 13px;
+        }
+    }
+
+    .stack > * + * {
+        margin-top: 8px;
+    }
+
+    .page-hint {
+        display: block;
+        text-align: center;
+        color: @ink-300;
+        font-family: @font-mono;
+        font-size: 11px;
+        letter-spacing: 0.02em;
+    }
+
+    // 侧栏提示不做成大色块, 收成一行带左线的说明
+    .ivu-alert {
+        padding: 7px 10px;
+        border: none;
+        border-left: 2px solid @warning;
+        border-radius: @radius-xs;
+        background: fade(@warning, 7%);
+        color: @ink-600;
+        font-size: 11.5px;
+        line-height: 1.6;
+    }
+
+    .ivu-alert-icon {
+        display: none;
+    }
+
+    .ivu-alert-desc {
+        margin-left: 0;
+    }
+}
+
+.rdm-tablewrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 120px;
+    border: 1px solid @line;
+    border-radius: @radius;
+    overflow: hidden;
+    background: @surface;
+
+    // 选中行底色跟着数据走(row-class-name), 不依赖 iView 的行号高亮:
+    // 翻页/检索后行号会重排, 行号高亮会指到另一条数据上
+    .ivu-table-row.rdm-row--active td {
+        background: @brand-soft;
+    }
+
+    // 表格走紧凑密度: 32px 行高, 表头加粗但不喊
+    .ivu-table {
+        font-size: 12.5px;
+
+        th {
+            height: 34px;
+            padding: 0;
+            background: @surface-sunken;
+            color: @ink-400;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            text-transform: none;
+            border-bottom: 1px solid @line;
+        }
+
+        td {
+            height: 32px;
+            padding: 0;
+            border-bottom: 1px solid @ink-75;
+            color: @ink-600;
+        }
+
+        &-row:last-child td {
+            border-bottom: none;
+        }
+
+        &-row:hover td {
+            background: @ink-50 !important;
+        }
+
+        // 选中行: 左侧色条 + 浅底, 不用整行品牌色
+        &-row-highlight td {
+            background: @brand-soft !important;
+        }
+
+        &-cell {
+            padding: 0 12px;
+            line-height: 32px;
+        }
+    }
+
+    .ivu-table-tip {
+        td {
+            height: auto;
+            padding: 28px 0;
+            border-bottom: none;
+            color: @ink-300;
+            font-size: 12px;
+        }
+    }
+
+    // 不传 height 时 iView 按内容撑开, 这里让表格填满容器并内部滚动
+    .ivu-table-wrapper {
+        flex: 1;
+        min-height: 0;
+        border: none;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .ivu-table {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .ivu-table-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+    }
+}
+
+// 选中行的内容编辑区: 弹性高度, 保底 140px, 不与表格抢空间
+
+.rdm-roweditor {
+    flex: 0 0 168px;
+    height: 168px;
+    display: flex;
+    flex-direction: column;
+    margin-top: 10px;
+    border: 1px solid @line;
+    border-radius: @radius;
+    background: @surface;
+    overflow: hidden;
+
+    &__hint {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        padding: 0 16px;
+        color: @ink-300;
+        font-size: 12px;
+        user-select: none;
+    }
+
+    .vue-codemirror {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .CodeMirror {
+        height: 100%;
+        font-family: @font-mono;
+        font-size: 12px;
+        color: @ink-700;
+    }
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 34px;
+        flex: 0 0 34px;
+        padding: 0 10px;
+        border-bottom: 1px solid @line;
+        background: @surface-sunken;
+
+        .title {
+            color: @ink-500;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .row-key {
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: @ink-500;
+            font-family: @font-mono;
+            font-size: 11px;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+    }
+
+    .vue-codemirror {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .CodeMirror {
+        height: 100%;
+        font-family: @font-mono;
+        font-size: 12px;
+        color: @ink-700;
+    }
+}
+
+// 空状态
+// 工作台起始页: 用操作步骤代替营销式空态
