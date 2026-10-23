@@ -179,6 +179,41 @@ func errText(err error) string {
 	return strings.TrimSpace(err.Error())
 }
 
+// zsetScore zset 的分值: 新前端放 score, 老前端放 rowkey, 两个都认
+func zsetScore(data RequestData) interface{} {
+	if v, ok := data["score"]; ok && toString(v) != "" {
+		return v
+	}
+	return data["rowkey"]
+}
+
+// rowField hash 删除时优先用 rowkey 指定的字段, 兼容老前端只传 data 的形式
+func rowField(data RequestData) string {
+	if v, ok := data["rowkey"].(string); ok && v != "" {
+		return v
+	}
+	return toString(data["data"])
+}
+
+// scoreOf 分值必须原样透传: 之前走 getFromInterfaceOrFloat64ToInt 会把 1.5 截成 1,
+// 用户填小数分值, 落库后变成整数, 数据被悄悄改坏
+func scoreOf(v interface{}) interface{} {
+	switch val := v.(type) {
+	case nil:
+		return "0"
+	case float64:
+		return strconv.FormatFloat(val, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(val)
+	case string:
+		if val == "" {
+			return "0"
+		}
+		return val
+	}
+	return fmt.Sprint(v)
+}
+
 func getFromInterfaceOrFloat64ToInt(id interface{}) int {
 	switch id := id.(type) {
 	case float64:
@@ -592,94 +627,358 @@ func endIndex(offset, size int, total int64) int {
 	return end
 }
 
-// getKeyValue 按类型读取一页数据, 分页在服务端完成: 大 list/hash/zset 不再整包回传
-func getKeyValue(client redis.Conn, typeStr, key string, ttl int64, page, size int) RequestData {
+// contentMatcher 集合内容的检索器。
+// 检索在服务端做: 先把命中的元素下标算出来, 再按下标切片返回。
+// 之所以不直接回传"这一页的匹配结果", 是为了让前端的分页总数、页码与真实数据一致
+// —— 之前是只过滤当前页, 翻页和搜索互相打架。
+type contentMatcher struct {
+	keyword string
+}
+
+func newContentMatcher(data RequestData) *contentMatcher {
+	if v, ok := data["search"].(string); ok {
+		return &contentMatcher{keyword: strings.ToLower(strings.TrimSpace(v))}
+	}
+	return &contentMatcher{}
+}
+
+func (m *contentMatcher) active() bool {
+	return m.keyword != ""
+}
+
+// contains 支持一行里有多个 token 时用空格分隔, 同时命中才算匹配
+func (m *contentMatcher) contains(texts ...interface{}) bool {
+	if !m.active() {
+		return true
+	}
+	var joined string
+	for _, t := range texts {
+		joined += strings.ToLower(toString(t)) + " "
+	}
+	for _, token := range strings.Fields(m.keyword) {
+		if !strings.Contains(joined, token) {
+			return false
+		}
+	}
+	return true
+}
+
+func toString(v interface{}) string {
+	switch val := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return val
+	case []byte:
+		return string(val)
+	}
+	return fmt.Sprint(v)
+}
+
+// paginate 按下标切片, 返回本页数据与命中总数
+func paginate(total, page, size int) (int, int, int) {
 	if page < 1 {
 		page = 1
 	}
 	offset := (page - 1) * size
-	meta := func(total int64) RequestData {
-		return RequestData{"type": typeStr, "ttl": ttl, "count": total, "size": size, "current": page}
+	filtered := total
+	pages := 1
+	if filtered > 0 {
+		pages = (filtered + size - 1) / size
+	}
+	if page > pages {
+		page = pages
+		offset = (page - 1) * size
+	}
+	end := offset + size
+	if end > filtered {
+		end = filtered
+	}
+	if offset > filtered {
+		offset = filtered
+	}
+	return offset, end, filtered
+}
+
+// sliceStrings 取 [offset, end) 这段扁平字符串
+func sliceStrings(values []string, offset, end int) []string {
+	if offset >= len(values) {
+		return nil
+	}
+	if end > len(values) {
+		end = len(values)
+	}
+	return values[offset:end]
+}
+
+// shrinkPage 命中数变少后当前页可能已经越界, 回落到最后一页, 避免用户看到空白表格
+func shrinkPage(page, size, total int) int {
+	if page < 1 {
+		return 1
+	}
+	if total <= 0 || page == 1 {
+		return page
+	}
+	last := (total + size - 1) / size
+	if page > last {
+		return last
+	}
+	return page
+}
+
+// getKeyValue 按类型读取一页数据, 分页与检索都在服务端完成: 大 list/hash/zset 不再整包回传
+func getKeyValue(client redis.Conn, typeStr, key string, ttl int64, page, size int, match *contentMatcher, data RequestData) RequestData {
+	if page < 1 {
+		page = 1
+	}
+	// 不带检索时直接用命令自带的偏移, 不用把整个 key 拉回来过一遍
+	direct := match == nil || !match.active()
+	meta := func(total int) RequestData {
+		// 检索命中数变少后页码可能越界, 回落到最后一页, 别让用户看到空白表格
+		return RequestData{"type": typeStr, "ttl": ttl, "count": total, "size": size, "current": shrinkPage(page, size, total)}
+	}
+	// 带检索时按实际切片位置反推页码: 命中数变少会让请求页越界, 回落后要如实告诉前端
+	searchMeta := func(total, offset int) RequestData {
+		ret := meta(total)
+		if total > 0 && offset > 0 {
+			ret["current"] = offset/size + 1
+		}
+		return ret
 	}
 	switch typeStr {
 	case "string":
+		// string 不参与检索, 编辑器里直接改就行
 		val, err := redis.String(client.Do("GET", key))
 		ThrowIf(err)
 		return RequestData{"type": typeStr, "data": val, "ttl": ttl, "size": size, "current": 1}
 	case "list":
 		total, _ := redis.Int64(client.Do("LLEN", key))
-		val, err := redis.Strings(client.Do("LRANGE", key, offset, endIndex(offset, size, total)))
+		totalI := int(total)
+		if direct {
+			offset := pageOffset(page, size, totalI)
+			val, err := redis.Strings(client.Do("LRANGE", key, offset, endIndex(offset, size, total)))
+			ThrowIf(err)
+			ret := meta(totalI)
+			ret["data"] = val
+			return ret
+		}
+		vals, err := redis.Strings(client.Do("LRANGE", key, 0, -1))
 		ThrowIf(err)
-		ret := meta(total)
-		ret["data"] = val
+		hits := make([]string, 0, len(vals))
+		for _, v := range vals {
+			if match.contains(v) {
+				hits = append(hits, v)
+			}
+		}
+		offset, end, count := paginate(len(hits), page, size)
+		ret := searchMeta(count, offset)
+		ret["data"] = sliceStrings(hits, offset, end)
 		return ret
 	case "hash":
 		total, _ := redis.Int64(client.Do("HLEN", key))
-		vals, err := scanPairs(client, "HSCAN", key, offset, size)
+		totalI := int(total)
+		var flat []string
+		var err error
+		if direct {
+			sp, err := scanPairs(client, "HSCAN", key, anchorOf(data, key), size)
+			ThrowIf(err)
+			ret := meta(totalI)
+			ret["data"] = sp.values
+			ret["anchor"] = sp.anchor
+			ret["last"] = sp.last
+			return ret
+		}
+		sp, err := scanPairs(client, "HSCAN", key, "", maxInt(totalI, size))
 		ThrowIf(err)
-		ret := meta(total)
-		ret["data"] = vals
+		flat = sp.values
+		hits := make([]string, 0, len(flat))
+		for i := 0; i+1 < len(flat); i += 2 {
+			if match.contains(flat[i], flat[i+1]) {
+				hits = append(hits, flat[i], flat[i+1])
+			}
+		}
+		offset, end, count := paginate(len(hits)/2, page, size)
+		ret := searchMeta(count, offset)
+		ret["data"] = sliceStrings(hits, offset*2, end*2)
 		return ret
 	case "set":
 		total, _ := redis.Int64(client.Do("SCARD", key))
-		vals, err := scanValues(client, "SSCAN", key, offset, size)
+		totalI := int(total)
+		var vals []string
+		var err error
+		if direct {
+			sp, err := scanValues(client, "SSCAN", key, anchorOf(data, key), size)
+			ThrowIf(err)
+			ret := meta(totalI)
+			ret["data"] = sp.values
+			ret["anchor"] = sp.anchor
+			ret["last"] = sp.last
+			return ret
+		}
+		sp, err := scanValues(client, "SSCAN", key, "", maxInt(totalI, size))
 		ThrowIf(err)
-		ret := meta(total)
-		ret["data"] = vals
+		vals = sp.values
+		hits := make([]string, 0, len(vals))
+		for _, v := range vals {
+			if match.contains(v) {
+				hits = append(hits, v)
+			}
+		}
+		offset, end, count := paginate(len(hits), page, size)
+		ret := searchMeta(count, offset)
+		ret["data"] = sliceStrings(hits, offset, end)
 		return ret
 	case "zset":
 		total, _ := redis.Int64(client.Do("ZCARD", key))
-		vals, err := scanPairs(client, "ZSCAN", key, offset, size)
+		totalI := int(total)
+		var flat []string
+		var err error
+		if direct {
+			sp, err := scanPairs(client, "ZSCAN", key, anchorOf(data, key), size)
+			ThrowIf(err)
+			ret := meta(totalI)
+			ret["data"] = zsetPairs(sp.values)
+			ret["anchor"] = sp.anchor
+			ret["last"] = sp.last
+			return ret
+		}
+		sp, err := scanPairs(client, "ZSCAN", key, "", maxInt(totalI, size))
 		ThrowIf(err)
-		var retData []map[string]string
-		// HSCAN/ZSCAN 返回扁平数组 [member, value, ...], 奇数位是值
-		for i, v := range vals {
-			if i%2 == 1 {
-				retData = append(retData, map[string]string{"value": vals[i-1], "score": v})
+		flat = sp.values
+		pairs := zsetPairs(flat)
+		hits := make([]map[string]string, 0, len(pairs))
+		for _, p := range pairs {
+			if match.contains(p["value"], p["score"]) {
+				hits = append(hits, p)
 			}
 		}
-		ret := meta(total)
-		ret["data"] = retData
+		offset, end, count := paginate(len(hits), page, size)
+		ret := searchMeta(count, offset)
+		ret["data"] = hits[offset:end]
 		return ret
 	case "stream":
 		total, _ := redis.Int64(client.Do("XLEN", key))
-		// XRANGE 只能从头往后取, 取到本页末尾后再按页切片
-		val, err := client.Do("XRANGE", key, "-", "+", "COUNT", offset+size)
+		totalI := int(total)
+		if direct {
+			// XRANGE 只能从头往后取, 取到本页末尾后再按页切片
+			offset := pageOffset(page, size, totalI)
+			val, err := client.Do("XRANGE", key, "-", "+", "COUNT", offset+size)
+			ThrowIf(err)
+			return buildStreamPage(val, ttl, offset, size, page, totalI)
+		}
+		val, err := client.Do("XRANGE", key, "-", "+")
 		ThrowIf(err)
-		var retData []map[string][]string
-		if vds, ok := val.([]interface{}); ok {
-			if offset < len(vds) {
-				if offset+size < len(vds) {
-					vds = vds[offset : offset+size]
-				} else {
-					vds = vds[offset:]
-				}
-			} else {
-				vds = nil
-			}
-			for _, v := range vds {
-				item := map[string][]string{}
-				pair := v.([]interface{})
-				xid := string(pair[0].([]byte))
-				item[xid] = []string{}
-				fv, _ := pair[1].([]interface{})
-				for _, v := range fv {
-					item[xid] = append(item[xid], string(v.([]byte)))
-				}
-				retData = append(retData, item)
+		items, _ := val.([]interface{})
+		hits := make([]interface{}, 0, len(items))
+		for _, v := range items {
+			if streamMatches(v, match) {
+				hits = append(hits, v)
 			}
 		}
-		ret := meta(total)
-		ret["data"] = retData
-		return ret
+		offset, end, count := paginate(len(hits), page, size)
+		if offset >= len(hits) {
+			items = nil
+		} else {
+			items = hits[offset:end]
+		}
+		return buildStreamPage(items, ttl, 0, len(items), shrinkPage(page, size, count), count)
 	}
 	ThrowIf(true, "不支持的key类型: "+typeStr)
 	return nil
 }
 
+// zsetPairs ZSCAN 返回扁平数组 [member, score, ...], 奇数位是分值
+func zsetPairs(flat []string) []map[string]string {
+	ret := make([]map[string]string, 0, len(flat)/2)
+	for i := 0; i+1 < len(flat); i += 2 {
+		ret = append(ret, map[string]string{"value": flat[i], "score": flat[i+1]})
+	}
+	return ret
+}
+
+// streamMatches 命中 ID 或任一字段/值即视为匹配
+func streamMatches(item interface{}, match *contentMatcher) bool {
+	pair, ok := item.([]interface{})
+	if !ok || len(pair) < 2 {
+		return false
+	}
+	texts := []interface{}{toString(pair[0])}
+	if fields, ok := pair[1].([]interface{}); ok {
+		for _, f := range fields {
+			texts = append(texts, toString(f))
+		}
+	}
+	return match.contains(texts...)
+}
+
+// buildStreamPage 把 XRANGE 原始结果整形成 [{ id: [field, value, ...] }]
+func buildStreamPage(val interface{}, ttl int64, offset, end, page, total int) RequestData {
+	var retData []map[string][]string
+	if vds, ok := val.([]interface{}); ok {
+		if offset > 0 {
+			if offset >= len(vds) {
+				vds = nil
+			} else if end < len(vds) {
+				vds = vds[offset:end]
+			} else {
+				vds = vds[offset:]
+			}
+		}
+		for _, v := range vds {
+			pair, ok := v.([]interface{})
+			if !ok || len(pair) < 2 {
+				continue
+			}
+			item := map[string][]string{}
+			xid := toString(pair[0])
+			item[xid] = []string{}
+			if fv, ok := pair[1].([]interface{}); ok {
+				for _, f := range fv {
+					item[xid] = append(item[xid], toString(f))
+				}
+			}
+			retData = append(retData, item)
+		}
+	}
+	return RequestData{"type": "stream", "ttl": ttl, "count": total, "size": 50, "current": page, "data": retData}
+}
+
+// anchorOf 取上一页返回的锚点, 没有就是第一页
+func anchorOf(data RequestData, key string) string {
+	// 锚点只对同一个 key 有效, 换 key 时不能沿用
+	if v, ok := data["anchor"].(string); ok && data["anchorKey"] == key {
+		return v
+	}
+	return ""
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// pageOffset 计算第 page 页在集合里的起始下标
+func pageOffset(page, size, total int) int {
+	if page < 1 {
+		page = 1
+	}
+	offset := (page - 1) * size
+	if offset > total {
+		offset = total
+	}
+	return offset
+}
+
 // scanOnce 执行一次 SCAN 族命令, 返回游标与扁平结果
-func scanOnce(client redis.Conn, cmd, key, cursor string, count int) (string, []string, error) {
-	repl, err := client.Do(cmd, key, cursor, "COUNT", count)
+func scanOnce(client redis.Conn, cmd, key, cursor string, count int, pattern ...string) (string, []string, error) {
+	args := []interface{}{key, cursor}
+	if len(pattern) > 0 && pattern[0] != "" {
+		args = append(args, "MATCH", pattern[0])
+	}
+	args = append(args, "COUNT", count)
+	repl, err := client.Do(cmd, args...)
 	if err != nil {
 		return "0", nil, err
 	}
@@ -695,58 +994,151 @@ func scanOnce(client redis.Conn, cmd, key, cursor string, count int) (string, []
 	return next, values, err
 }
 
-// scanValues 跳过 offset 个元素后取 size 个, 让 set 也能翻页
-func scanValues(client redis.Conn, cmd, key string, offset, size int) ([]string, error) {
-	cursor := "0"
-	skipped := 0
+// scanPage 执行一次 SCAN 族的"定位"扫描: 拿一个目标元素, 用它作为下一页的起点。
+// SCAN 族每轮随机返回一部分元素, 用累计"跳过 N 个"来翻页是错的 ——
+// 两次调用的游标位置不同, 结果集本身就是随机的, 第 2 页会随机重复/漏掉第 1 页的内容。
+// 真正的分页靠锚点: 本页最后一个元素就是下一页的起点。
+type scanPage struct {
+	values []string // 扁平结果: hash/zset 为 [field, value, ...], set 为 [value, ...]
+	anchor string   // 本页最后一个元素的 field/member
+	last   bool     // 是否已扫到集合末尾
+}
+
+// countStep 一个元素在扁平结果里占几格
+func countStep(pairs bool) int {
+	if pairs {
+		return 2
+	}
+	return 1
+}
+
+// pairsMode hash / zset 的 SCAN 返回扁平 [field, value, ...]
+func pairsMode(cmd string) bool {
+	return cmd == "HSCAN" || cmd == "ZSCAN"
+}
+
+// scanAnchored 从 fromAnchor 开始扫, 取 size 个元素(对 hash/zset 是 size 对)。
+//
+// 这里踩过几个坑, 记下来免得再犯:
+//  1. 不能用"跳过前 N 个"翻页 —— SCAN 族的结果是无序随机的, 两次调用看到的集合不一样,
+//     第 2 页会随机重复/漏掉第 1 页的内容;
+//  2. "游标归零 = 扫完了"也不成立 —— 小集合单轮就返回全部元素且 cursor=0,
+//     大集合则会先返回一批桶和 cursor=0;
+//  3. 所以锚点必须在"元素列表"层面定位, 不能依赖游标:
+//     先把锚点所在的那一轮 MATCH 出来, 从锚点在结果里的位置往后切。
+func scanAnchored(client redis.Conn, cmd, key, fromAnchor string, size, batch int) (scanPage, error) {
+	if batch < size {
+		batch = size
+	}
+	if batch <= 0 {
+		batch = 50
+	}
+	pairs := pairsMode(cmd)
+	step := countStep(pairs)
+
 	var picked []string
-	for {
-		next, values, err := scanOnce(client, cmd, key, cursor, size)
-		if err != nil {
-			return nil, err
+	take := func(values []string, from int) bool {
+		for i := from; i+step-1 < len(values); i += step {
+			picked = append(picked, values[i:i+step]...)
+			if len(picked)/step >= size {
+				return true
+			}
 		}
-		for _, v := range values {
-			if skipped < offset {
-				skipped++
-				continue
+		return false
+	}
+
+	if fromAnchor != "" {
+		values, err := scanAll(client, cmd, key)
+		if err != nil {
+			return scanPage{}, err
+		}
+		hit := -1
+		for i := 0; i+step-1 < len(values); i += step {
+			if values[i] == fromAnchor {
+				hit = i
+				break
 			}
-			picked = append(picked, v)
-			if len(picked) >= size {
-				return picked, nil
+		}
+		if hit < 0 {
+			// 锚点被删了: 退化成从头取, 别返回空列表
+			if take(values, 0) {
+				return scanPage{values: picked, anchor: picked[len(picked)-step]}, nil
 			}
+			return scanPage{values: picked, last: true}, nil
+		}
+		if take(values, hit+step) {
+			return scanPage{values: picked, anchor: picked[len(picked)-step]}, nil
+		}
+		return scanPage{values: picked, anchor: anchorOfPicked(picked, fromAnchor, step), last: true}, nil
+	}
+
+	cursor := "0"
+	for {
+		next, values, err := scanOnce(client, cmd, key, cursor, batch)
+		if err != nil {
+			return scanPage{}, err
+		}
+		if pairs && len(values)%2 != 0 {
+			// 单元素的哈希不会出现半对, 真要出现就丢掉尾部, 别让 field/value 错位
+			values = values[:len(values)-1]
+		}
+		if take(values, 0) {
+			return scanPage{values: picked, anchor: picked[len(picked)-step]}, nil
 		}
 		if next == "0" {
-			return picked, nil
+			return scanPage{values: picked, anchor: anchorOfPicked(picked, fromAnchor, step), last: true}, nil
 		}
 		cursor = next
 	}
 }
 
-// scanPairs hash / zset 的返回是扁平 [field, value, ...], 按一半计数才是元素个数
-func scanPairs(client redis.Conn, cmd, key string, offset, size int) ([]string, error) {
+// scanAll 把整个集合的扁平结果扫完。
+// 只在"从锚点续扫"时用: SCAN 族没有稳定的偏移语义, 要保证第 N 页不重复不遗漏,
+// 只能以完整结果为基准按位置切片。
+func scanAll(client redis.Conn, cmd, key string) ([]string, error) {
+	pairs := pairsMode(cmd)
 	cursor := "0"
-	skipped := 0
-	var picked []string
+	var all []string
 	for {
-		next, values, err := scanOnce(client, cmd, key, cursor, size)
+		next, values, err := scanOnce(client, cmd, key, cursor, 1000)
 		if err != nil {
 			return nil, err
 		}
-		for i := 0; i+1 < len(values); i += 2 {
-			if skipped < offset {
-				skipped++
-				continue
-			}
-			picked = append(picked, values[i], values[i+1])
-			if len(picked)/2 >= size {
-				return picked, nil
-			}
+		if pairs && len(values)%2 != 0 {
+			values = values[:len(values)-1]
 		}
+		all = append(all, values...)
 		if next == "0" {
-			return picked, nil
+			return all, nil
 		}
 		cursor = next
 	}
+}
+
+// anchorOfPicked 末尾批次没有下一个元素时, 锚点退回本页最后一条(没有任何数据才用入参)
+func anchorOfPicked(picked []string, fallback string, step int) string {
+	if len(picked) >= step {
+		return picked[len(picked)-step]
+	}
+	return fallback
+}
+
+// scanValues 取下一页 set 元素, 无锚点表示第一页
+func scanValues(client redis.Conn, cmd, key, fromAnchor string, size int) (scanPage, error) {
+	return scanAnchored(client, cmd, key, fromAnchor, size, size)
+}
+
+// scanPairs hash / zset 的返回是扁平 [field, value, ...], 按一半计数才是元素个数
+func scanPairs(client redis.Conn, cmd, key, fromAnchor string, size int) (scanPage, error) {
+	page, err := scanAnchored(client, cmd, key, fromAnchor, size, size)
+	if err != nil {
+		return page, err
+	}
+	// 跳过锚点时可能把一对拆开, 这里保证结果长度是偶数
+	if len(page.values)%2 == 1 {
+		page.values = page.values[:len(page.values)-1]
+	}
+	return page, nil
 }
 
 func RedisManagerConnectionServer(data RequestData) string {
@@ -769,7 +1161,7 @@ func RedisManagerConnectionServer(data RequestData) string {
 		// size 必须与前端分页器的 page-size 一致, 否则翻页会错位/翻不到第二页
 		size := contentPageSize
 		current := contentPage(data)
-		return JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size)})
+		return JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size, newContentMatcher(data), data)})
 	case "dblist":
 		// 先向服务端确认库数量: 默认 16, 可通过 databases 配置扩展
 		dbCount := 16
@@ -879,7 +1271,7 @@ func RedisManagerRemoveRow(data RequestData) string {
 	case "zset":
 		_, err = client.Do("ZREM", key, data["data"].(string))
 	case "hash":
-		_, err = client.Do("HDEL", key, data["data"])
+		_, err = client.Do("HDEL", key, rowField(data))
 	case "stream":
 		_, err = client.Do("XDEL", key, data["data"])
 	}
@@ -930,8 +1322,9 @@ func RedisManagerUpdateKey(data RequestData) string {
 			ok, err = redis.Int(client.Do("SADD", key, data["data"]))
 			ThrowIf(ok == 0, "Adding failed, data already exists")
 		case "stream":
-			newId := data["score"].(string)
-			if len(newId) == 0 {
+			// 新 ID 前端放在 score 里, 留空由服务端生成
+			newId := toString(data["score"])
+			if len(strings.TrimSpace(newId)) == 0 {
 				newId = "*"
 			}
 			params := []interface{}{key, newId}
@@ -945,10 +1338,9 @@ func RedisManagerUpdateKey(data RequestData) string {
 			newId, err = redis.String(client.Do("XADD", params...))
 			extraData["id"] = newId
 		case "zset":
-			score := getFromInterfaceOrFloat64ToInt(data["rowkey"])
-			_, err = client.Do("ZADD", key, score, data["data"])
+			_, err = client.Do("ZADD", key, scoreOf(zsetScore(data)), data["data"])
 		case "hash":
-			rowkey := data["rowkey"].(string)
+			rowkey := toString(data["rowkey"])
 			if rowkey == "" {
 				return JSON(ResponseData{FailedCode, "参数错误", nil})
 			}
@@ -974,14 +1366,14 @@ func RedisManagerUpdateKey(data RequestData) string {
 
 			_, err = client.Do("SADD", key, data["data"])
 		case "zset":
-			rowkey := data["rowkey"].(string)
-			score := getFromInterfaceOrFloat64ToInt(data["score"])
+			rowkey := toString(data["rowkey"])
 			_, _ = client.Do("ZREM", key, rowkey)
-			_, err = client.Do("ZADD", key, score, data["data"])
+			_, err = client.Do("ZADD", key, scoreOf(data["score"]), data["data"])
 		case "stream":
 			return JSON(ResponseData{FailedCode, "不支持修改Steam内容", nil})
 		case "hash":
-			hashKey := data["rowkey"].(string)
+			hashKey := toString(data["rowkey"])
+			ThrowIf(hashKey == "", "请选择要编辑的字段")
 			_, err = client.Do("HSET", key, hashKey, data["data"])
 		}
 	default:
@@ -1003,13 +1395,12 @@ func RedisManagerAddKey(data RequestData) string {
 	case "set":
 		_, err = client.Do("SADD", key, data["data"].(string))
 	case "zset":
-		score := getFromInterfaceOrFloat64ToInt(data["rowKey"])
-		_, err = client.Do("ZADD", key, score, data["data"].(string))
+		_, err = client.Do("ZADD", key, scoreOf(data["rowKey"]), data["data"].(string))
 	case "string":
 		_, err = client.Do("SET", key, data["data"].(string))
 	case "stream":
-		newId := data["rowKey"].(string)
-		if len(newId) == 0 {
+		newId := toString(data["rowKey"])
+		if len(strings.TrimSpace(newId)) == 0 {
 			newId = "*"
 		}
 		params := []interface{}{key, newId}
@@ -1022,9 +1413,9 @@ func RedisManagerAddKey(data RequestData) string {
 		}
 		_, err = redis.String(client.Do("XADD", params...))
 	case "hash":
-		rowkey := data["rowKey"].(string)
+		rowkey := toString(data["rowKey"])
 		ThrowIf(rowkey == "", "参数错误")
-		_, err = client.Do("HSET", key, rowkey, data["data"].(string))
+		_, err = client.Do("HSET", key, rowkey, toString(data["data"]))
 	}
 	ThrowIf(err)
 	return JSON(ResponseData{SuccessCode, "操作成功", nil})
