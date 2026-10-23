@@ -5,7 +5,7 @@ go 1.23.0
 require (
 	github.com/Tim-Paik/webview2 v0.1.9
 	github.com/gomodule/redigo v1.9.2
-	github.com/gorilla/websocket v1.4.2
+	github.com/gorilla/websocket v1.5.3
 	github.com/kataras/basicauth v0.0.1
 	github.com/rs/cors v1.7.0
 	github.com/xiusin/logger v0.0.10-0.20220103084022-9cb8378d9b03
