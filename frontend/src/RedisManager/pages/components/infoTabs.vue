@@ -151,6 +151,7 @@ export default {
             clientTimer: null,
             infoTimer: null,
             serverInfoTimer: null,
+            lastLoadAt: 0,
             stopInterval: false,
             tab: 'first',
             info: { version: '-', memory: '-', keyNum: 0, clientNum: 0, cpuSys: 0, cpuRate: '-', process: 0, ratio: 0, prevInfo: null },
@@ -345,25 +346,38 @@ export default {
         }
     },
     mounted() {
-        this.serverInfoTimer = setInterval(() => {
-            this.loadInfo()
-        }, 2000)
         this.loadInfo()
     },
-    destroyed() {
-        clearInterval(this.clientTimer)
-        clearInterval(this.infoTimer)
-        clearInterval(this.serverInfoTimer)
+    beforeDestroy() {
+        this.clearTimers()
     },
     methods: {
+        clearTimers() {
+            clearInterval(this.clientTimer)
+            clearInterval(this.infoTimer)
+            clearInterval(this.serverInfoTimer)
+            this.clientTimer = null
+            this.infoTimer = null
+            this.serverInfoTimer = null
+        },
         clientChangePage() {
             this.clientData = this.clientFullData.slice((this.clientPager.current - 1) * this.clientPager.size, this.clientPager.current * this.clientPager.size)
+        },
+        // 安全地取正则第一个捕获组, 字段缺失时返回 null 而不是抛异常
+        matchValue(source, reg) {
+            if (!source) return null
+            const matched = String(source).match(reg)
+            return matched ? matched[1] : null
         },
         loadInfo() {
             if (this.currentConnectionId < 0) {
                 this.$Message.error('请确定连接是否正常')
                 return
             }
+            // 防止重复请求把服务打爆: 同一连接 1s 内只发一次
+            const now = Date.now()
+            if (this.lastLoadAt && now - this.lastLoadAt < 1000) return
+            this.lastLoadAt = now
 
             Api.info({
                 id: this.currentConnectionId
@@ -437,36 +451,47 @@ export default {
         },
         infoCard() {
             const prev = this.info
-            this.info.version = this.serverInfo.Server.split('\r\n')[0].replace(/redis_version:/, '')
-            this.info.memory = this.serverInfo.Memory.split('\r\n')[1].replace(/used_memory_human:/, '')
-            let peakMemory = this.serverInfo.Memory.match(/used_memory_peak_human:([0-9]+(\.?[0-9]+)?)/)[1]
+            try {
+                this.parseInfoCard(prev)
+            } catch (e) {
+                // 部分 Redis 版本/中间件返回的 info 字段不全, 解析失败不影响其它面板
+                console.warn('parse info failed', e)
+            }
+            this.info.prevInfo = prev
+        },
+        parseInfoCard() {
+            const serverInfo = this.serverInfo
+            this.info.version = this.matchValue(serverInfo.Server, /redis_version:(\S+)/) || '-'
+            this.info.memory = this.matchValue(serverInfo.Memory, /used_memory_human:(\S+)/) || '-'
+            const peakMemory = this.matchValue(serverInfo.Memory, /used_memory_peak_human:([0-9]+(?:\.?[0-9]+)?)/) || '0'
             this.info.keyNum = 0
-            this.serverInfo.Keyspace.split('\r\n').forEach((item) => {
-                if (item) {
-                    this.info.keyNum += parseInt(item.match(/db\d+:keys=(\d+),/)[1])
+            ;(serverInfo.Keyspace || '').split('\r\n').forEach((item) => {
+                const keys = this.matchValue(item, /db\d+:keys=(\d+),/)
+                if (keys) {
+                    this.info.keyNum += parseInt(keys)
                 }
             })
-            this.info.clientNum = this.serverInfo.Clients.split('\r\n')[0].replace(/connected_clients:/, '')
+            this.info.clientNum = this.matchValue(serverInfo.Clients, /connected_clients:(\d+)/) || 0
 
-            this.info.cpuSys = parseFloat(this.serverInfo.CPU.split('\r\n')[0].replace(/used_cpu_sys:/, '')).toFixed(3)
+            const cpuSys = this.matchValue(serverInfo.CPU, /used_cpu_sys:([0-9.]+)/) || '0'
+            this.info.cpuSys = parseFloat(cpuSys).toFixed(3)
             if (this.info.prevInfo) {
                 this.info.cpuRate = (((this.info.cpuSys - this.info.prevInfo.cpuSys) / 2) * 100).toFixed(3) + '%'
             } else {
                 this.info.cpuRate = '0%'
             }
 
-            let keyspaceHits = parseFloat(this.serverInfo.Stats.match(/keyspace_hits:(\d+)/)[1])
-            let keyspaceMisses = parseFloat(this.serverInfo.Stats.match(/keyspace_misses:(\d+)/)[1])
-            this.info.ratio = (keyspaceHits * 100 / (keyspaceHits + keyspaceMisses)).toFixed(2) + '%'
+            const keyspaceHits = parseFloat(this.matchValue(serverInfo.Stats, /keyspace_hits:(\d+)/) || 0)
+            const keyspaceMisses = parseFloat(this.matchValue(serverInfo.Stats, /keyspace_misses:(\d+)/) || 0)
+            const totalAccess = keyspaceHits + keyspaceMisses
+            this.info.ratio = totalAccess === 0 ? '0%' : (keyspaceHits * 100 / totalAccess).toFixed(2) + '%'
 
-            let d = new Date()
-            let h = d.getHours()
-            let s = d.getSeconds()
-            let m = d.getMinutes()
-            this.timeLineData.push((h > 9 ? h : '0' + h) + ':' + (m > 9 ? m : '0' + m) + ':' + (s > 9 ? s : '0' + s))
-            this.cpuData.push(parseFloat(this.serverInfo.CPU.split('\r\n')[0].replace(/used_cpu_sys:/, '')).toFixed(2))
+            const now = new Date()
+            const pad = (n) => (n > 9 ? '' + n : '0' + n)
+            this.timeLineData.push(pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds()))
+            this.cpuData.push(parseFloat(cpuSys).toFixed(2))
             this.memData1.push(peakMemory.replace('M', ''))
-            this.memData2.push(this.info.memory.replace('M', ''))
+            this.memData2.push(String(this.info.memory).replace('M', ''))
             this.connData.push(this.info.clientNum)
             this.keyNumData.push(this.info.keyNum)
             this.timeLineData = this.timeLineData.slice(-30)
@@ -475,34 +500,47 @@ export default {
             this.memData2 = this.memData2.slice(-30)
             this.connData = this.connData.slice(-30)
             this.keyNumData = this.keyNumData.slice(-30)
-            this.cpuOption.series[0].data = this.cpuData
-            this.connOption.series[0].data = this.connData
-            this.keyOption.series[0].data = this.keyNumData
-            this.memOption.series[0].data = this.memData1
-            this.memOption.series[1].data = this.memData2
-            this.cpuOption.xAxis.data = this.timeLineData
-            this.memOption.xAxis.data = this.timeLineData
-            this.keyOption.xAxis.data = this.timeLineData
-            this.connOption.xAxis.data = this.timeLineData
-            this.info.prevInfo = prev
+            this.syncChartData()
+        },
+        // 整体替换 option 对象, 让 echarts 走一次 diff 而不是逐字段触发响应式
+        syncChartData() {
+            this.cpuOption = this.buildLineOption(this.cpuOption, [{ data: this.cpuData }])
+            this.connOption = this.buildLineOption(this.connOption, [{ data: this.connData }])
+            this.keyOption = this.buildLineOption(this.keyOption, [{ data: this.keyNumData }])
+            this.memOption = this.buildLineOption(this.memOption, [
+                { data: this.memData1 },
+                { data: this.memData2 }
+            ])
+        },
+        buildLineOption(option, seriesData) {
+            const series = option.series.map((item, index) => Object.assign({}, item, seriesData[index]))
+            return Object.assign({}, option, {
+                xAxis: Object.assign({}, option.xAxis, { data: this.timeLineData }),
+                series: series
+            })
         }
     },
     watch: {
         currentConnectionId() {
-            clearInterval(this.infoTimer)
+            this.clearTimers()
             this.loadInfo()
         },
-        tab(newVal) {
-            if (newVal === 'four') {
-                if (!this.clientTimer) {
-                    this.loopEvent()
-                    this.clientTimer = setInterval(this.loopEvent, 2000)
-                }
+        tab(newVal, oldVal) {
+            // 切走时停掉上一个面板的轮询, 避免后台持续请求
+            if (oldVal === 'four') {
+                clearInterval(this.clientTimer)
+                this.clientTimer = null
             }
-            if (newVal === 'five') {
-                if (!this.infoTimer) {
-                    this.infoTimer = setInterval(this.loadInfo, 2000)
-                }
+            if (oldVal === 'five') {
+                clearInterval(this.infoTimer)
+                this.infoTimer = null
+            }
+            if (newVal === 'four' && !this.clientTimer) {
+                this.loopEvent()
+                this.clientTimer = setInterval(this.loopEvent, 2000)
+            }
+            if (newVal === 'five' && !this.infoTimer) {
+                this.infoTimer = setInterval(this.loadInfo, 2000)
             }
         }
     }
