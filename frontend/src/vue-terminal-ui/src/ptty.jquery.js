@@ -436,56 +436,107 @@ import jQuery from 'jquery'
                 }
 
                 _public.tokenizeAlwarys = function (command) {
-                    var out = [];
-                    var cmd = $.trim(command).split(/\s+/);
-                    var option = false, value = false, quote_type = false, quote_open = false,
-                        first_char = false, last_char = false, before_last = false;
-                    for (var i = 0; i < cmd.length; i++) {
-                        first_char = cmd[i].charAt(0);
-                        last_char = cmd[i].slice(-1);
-                        before_last = cmd[i].charAt(cmd[i].length - 2);
+                    // 不能用 trim + split(/\s+/): 那样 SET k "a b" 会被拆成三段,
+                    // 引号内的空格变成参数分隔符, 全角空格(中文输入法)反而切不开。
+                    var args = _public.split_command_args(command);
+                    if (typeof _public.unescape_arg === 'function') {
+                        args = args.map(_public.unescape_arg);
+                    }
+                    return args;
+                };
 
-                        if (last_char === quote_type && quote_open === true && before_last + last_char !== '\\' + quote_type) { // 引号闭合
-                            value += ' ' + cmd[i];
-                            quote_open = false;
-                            // Trim & Strip any ecaping slashes
-                            value = $.trim(value.substring(1).slice(0, -1).replace(/\\(.)/mg, "$1"));
-                            console.log('value', value)
-                        } else if (first_char === '"' && quote_open === false) { // 双引号开始
-                            quote_type = '"';
-                            quote_open = true;
-                            if (last_char === quote_type && before_last + last_char !== '\\' + quote_type) {
-                                quote_open = false
-                                value = $.trim(cmd[i].substring(1).slice(0, -1));
-                            } else {
-                                value = cmd[i];
-                            }
-                        } else if (first_char === "'" && quote_open === false) { // 单引号开始
-                            quote_type = "'";
-                            quote_open = true;
-                            if (last_char === quote_type && before_last + last_char !== '\\' + quote_type) {
-                                quote_open = false
-                                value = $.trim(cmd[i].substring(1).slice(0, -1));
-                            } else {
-                                value = cmd[i];
-                            }
-                        } else  if (quote_open === true) {
-                            value += ' ' + cmd[i];
-                        } else {
-                            if ((first_char === "'" && last_char === "'") || (first_char === '"' && last_char === '"')) {
-                                // Remove wrapping quotes
-                                value = $.trim(cmd[i].substring(1).slice(0, -1));
-                            } else {
-                                value = cmd[i];
-                            }
+                /**
+                 * @method : ptty_split_command_args
+                 * @desc   : 按 shell 语义切分一行命令: 空白分隔, 双引号/单引号内的空格保留,
+                 *           支持 \\ 转义. 全角空格与不换行空格视同分隔符.
+                 **/
+                _public.split_command_args = function (line) {
+                    var args = [];
+                    var cur = '';
+                    var hasToken = false;
+                    var quote = '';
+                    var escaped = false;
+                    var text = String(line == null ? '' : line);
+                    var isSpace = function (ch) {
+                        return /\s/.test(ch) || ch === '\u3000' || ch === '\u00a0';
+                    };
+                    for (var i = 0; i < text.length; i++) {
+                        var ch = text.charAt(i);
+                        if (escaped) {
+                            cur += '\\' + ch;
+                            hasToken = true;
+                            escaped = false;
+                            continue;
                         }
-                        // Add to output
-                        if (quote_open === false) {
-                            out.push(value) //= value;
+                        if (ch === '\\') {
+                            escaped = true;
+                            continue;
+                        }
+                        if (quote) {
+                            if (ch === quote) {
+                                quote = '';
+                                hasToken = true;
+                                continue;
+                            }
+                            cur += ch;
+                            hasToken = true;
+                            continue;
+                        }
+                        if (ch === '"' || ch === "'") {
+                            quote = ch;
+                            hasToken = true;
+                            continue;
+                        }
+                        if (isSpace(ch)) {
+                            if (hasToken) {
+                                args.push(cur);
+                                cur = '';
+                                hasToken = false;
+                            }
+                            continue;
+                        }
+                        cur += ch;
+                        hasToken = true;
+                    }
+                    if (escaped) {
+                        cur += '\\';
+                        hasToken = true;
+                    }
+                    if (hasToken) {
+                        args.push(cur);
+                    }
+                    return args;
+                };
+
+                /**
+                 * @method : ptty_unescape_arg
+                 * @desc   : 还原参数里的转义序列, 与 redis-cli 保持一致
+                 **/
+                _public.unescape_arg = function (arg) {
+                    var out = '';
+                    for (var i = 0; i < arg.length; i++) {
+                        var ch = arg.charAt(i);
+                        if (ch !== '\\' || i === arg.length - 1) {
+                            out += ch;
+                            continue;
+                        }
+                        var next = arg.charAt(++i);
+                        switch (next) {
+                            case 'n':
+                                out += '\n';
+                                break;
+                            case 'r':
+                                out += '\r';
+                                break;
+                            case 't':
+                                out += '\t';
+                                break;
+                            default:
+                                out += next;
                         }
                     }
                     return out;
-                }
+                };
 
                 // cleanup
                 el.html('');
@@ -595,10 +646,12 @@ import jQuery from 'jquery'
                     if (!cmd || cmd == '') {
                         return cmd_update();
                     } else {
-                        var cmd_names = cmd.split(/\s+/);
-                        cmd_name = cmd_names[0].toUpperCase();
+                        // 先按引号规则切分, 别用 split(/\s+/): 否则 CONFIG 后面跟多个空格时
+                        // cmd_names[1] 可能是空串, 拼出 "config " 这种永远匹配不到的名字
+                        var cmd_names = _public.tokenizeAlwarys(cmd);
+                        cmd_name = String(cmd_names[0] || '').toUpperCase();
                         if (['CONFIG', 'COMMAND', 'CLUSTER', 'CLIENT'].includes(cmd_name) && !commands[cmd_name] && cmd_names[1]) {
-                            cmd_name += " " + cmd_names[1].toUpperCase()
+                            cmd_name += " " + String(cmd_names[1]).toUpperCase()
                         }
                         cmd_name = cmd_name.toLowerCase();
                     }

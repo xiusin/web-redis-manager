@@ -1490,13 +1490,17 @@
                 <div class="rdm-panel-head">
                     <span class="title"><Icon type="md-key" /> Keys</span>
                     <span class="meta">
+                        <template v-if="keyFilter.trim()">匹配 {{ currentTotalKeyNum }} · </template>
                         {{ filteredKeys.length }}<template v-if="currentTotalKeyNum > keysList.length"> / {{ currentTotalKeyNum }}</template>
                     </span>
                 </div>
                 <div class="rdm-keylist__search">
                     <Icon class="search-icon" type="ios-search" />
-                    <Input placeholder="过滤 key, 例如 user:*" clearable v-model="keyFilter" @on-enter="reloadKeys"
+                    <Input :placeholder="keyFilterPlaceholder" clearable v-model="keyFilter" @on-enter="reloadKeys"
                         @on-change="onKeyFilterChange" />
+                    <Tooltip v-if="keyFilter" content="在服务端按 MATCH 过滤整个 DB, 不是只筛当前已加载的 key" placement="bottom-end">
+                        <Icon class="search-icon" type="ios-information-circle-outline" />
+                    </Tooltip>
                 </div>
                 <div class="rdm-keylist__body">
                     <VirtualList v-if="currentConnectionId !== '' && currentDbIndex > -1" :items="filteredKeys"
@@ -1506,9 +1510,11 @@
                         <Icon type="md-key" />
                         左侧展开连接并选择 DB<br />这里会列出该库下的 key
                     </div>
-                    <div v-if="keyCursor !== '0' || currentTotalKeyNum > keysList.length" class="rdm-keylist__more"
-                        @click="loadMoreKeys">
+                    <div v-if="keyCursor !== '0'" class="rdm-keylist__more" @click="loadMoreKeys">
                         <Icon type="ios-arrow-down" /> 加载更多（{{ keysList.length }}/{{ currentTotalKeyNum }}）
+                    </div>
+                    <div v-else-if="currentTotalKeyNum > keysList.length" class="rdm-keylist__more is-done">
+                        已加载全部 {{ keysList.length }} 个匹配 key
                     </div>
                 </div>
             </section>
@@ -2061,6 +2067,9 @@ export default {
         }
     },
     computed: {
+        keyFilterPlaceholder() {
+            return '按模式过滤整个 DB, 例如 user:*'
+        },
         filteredKeys() {
             // key 列表已在服务端按 MATCH 过滤并分页, 这里不再二次过滤:
             // 本地再筛一遍会让"加载更多"的进度和实际展示对不上
@@ -2360,7 +2369,10 @@ export default {
             if (this.isQtWebView()) return
             const domain = process.env.NODE_ENV === 'production' ? window.location.origin : process.env.API_DOMAIN
             try {
-                window.$websocket = new WebSocket(domain.replace('http', 'ws') + '/redis/connection/pubsub')
+                const wsToken = this.apiToken()
+                window.$websocket = new WebSocket(
+                    domain.replace('http', 'ws') + '/redis/connection/pubsub' + (wsToken ? '?api_token=' + encodeURIComponent(wsToken) : '')
+                )
                 window.$websocket.onopen = () => {
                     this.pubsubRetry = 0
                 }
@@ -2400,11 +2412,11 @@ export default {
                         this.schedulePubSubReconnect()
                         return
                     }
-                    ws.send(JSON.stringify({
+                    ws.send(JSON.stringify(this.withApiToken({
                         id: this.currentConnectionId,
                         channel: channel,
                         msg: this.channelMsg
-                    }))
+                    })))
                 } else {
                     Api.pubSub({
                         id: this.currentConnectionId,
@@ -2467,7 +2479,7 @@ export default {
             }
             if (this.pubsubSubscribedId === this.currentConnectionId) return
             this.pubsubSubscribedId = this.currentConnectionId
-            ws.send(JSON.stringify({ id: this.currentConnectionId }))
+            ws.send(JSON.stringify(this.withApiToken({ id: this.currentConnectionId })))
         },
         isEmptyObj(obj) {
             if (!obj) return true
@@ -2496,6 +2508,14 @@ export default {
                 } else {
                     this.$Message.success(res.msg)
                     this.addKeyModal = false
+                    // 过滤态下不能把新 key 硬塞进列表: 列表里现在只有匹配的 key,
+                    // 直接 push 会出现"搜 a 却列出 b"的错位。重新拉一次列表最稳。
+                    const filtering = this.keyFilter.trim() !== ''
+                    if (filtering) {
+                        this.reloadKeys()
+                        this.currentHandleNodeData = {}
+                        return
+                    }
                     // 新 key 直接进左侧列表, 避免新增后必须手动刷新整库
                     // 已存在的 key 只是被覆盖写入, 不应重复加行, 也不该抬总数
                     const existed = this.keysList.indexOf(param.key) > -1
@@ -3048,14 +3068,20 @@ export default {
                 window.astilectron = {}
                 let domain = process.env.NODE_ENV === 'production' ? window.location.origin : process.env.API_DOMAIN
 
-                window.$websocket = new WebSocket(domain.replace('http', 'ws') + '/redis/connection/pubsub')
+                const wsToken = this.apiToken()
+                window.$websocket = new WebSocket(
+                    domain.replace('http', 'ws') + '/redis/connection/pubsub' + (wsToken ? '?api_token=' + encodeURIComponent(wsToken) : '')
+                )
 
                 window.astilectron.fetch = (fn, url, data, c) => {
                     const progress = !url.endsWith('command') && !url.endsWith('info')
                     if (progress) {
                         this.$Progress.start()
                     }
-                    fn(domain + url, data, (message) => {
+                    // 服务端可能开启了接口令牌(-api-token), 开启时所有 /redis 请求都要带上
+                    const token = this.apiToken()
+                    const payload = token ? Object.assign({}, data || {}, { api_token: token }) : data
+                    fn(domain + url, payload, (message) => {
                         this.buttonLoading = false
                         if (process) {
                             this.$Progress.finish()
@@ -3124,6 +3150,27 @@ export default {
                     Vue.prototype.$Websocket = window.astilectron
                 })
             }
+        },
+        // apiToken 读一次就缓存: 令牌来自构建期变量或 localStorage, 不随请求变化
+        apiToken() {
+            if (typeof this._apiToken !== 'undefined') return this._apiToken
+            let token = ''
+            try {
+                token = window.localStorage.getItem('rdm_api_token') || ''
+            } catch (e) {
+                token = ''
+            }
+            if (!token && typeof process !== 'undefined' && process.env) {
+                token = process.env.API_TOKEN || ''
+            }
+            this._apiToken = token
+            return token
+        },
+        // withApiToken 给请求数据补上令牌, 服务端没开令牌时多传一个字段无影响
+        withApiToken(data) {
+            const token = this.apiToken()
+            if (!token) return data
+            return Object.assign({}, data || {}, { api_token: token })
         },
         encryptData(data) {
             return data ? '___::___' + CryptoJS.AES.encrypt(JSON.stringify(data), this.sk).toString() : ''
@@ -3345,11 +3392,21 @@ export default {
                         keys.push(grouped[i][y])
                     }
                 }
-                this.keysList = keys
+                // 同一批 key 只保留一份: SCAN 在 rehash 期间可能重复返回同一个 key,
+                // 也避免"加载更多"追加出重复行
+                const seen = {}
+                this.keysList = keys.filter((k) => {
+                    if (seen[k]) return false
+                    seen[k] = true
+                    return true
+                })
                 this.keyCursor = payload.cursor || '0'
-                this.currentTotalKeyNum = payload.count || keys.length
-                item.count = this.currentTotalKeyNum
-                this.updateDbNodeTitle(item, this.currentTotalKeyNum)
+                this.currentTotalKeyNum = payload.count || this.keysList.length
+                // DB 节点标题始终显示整库数量, 不要被过滤后的命中数污染
+                if (!this.keyFilter.trim()) {
+                    item.count = this.currentTotalKeyNum
+                    this.updateDbNodeTitle(item, this.currentTotalKeyNum)
+                }
             })
         },
         // 继续拉取下一页 key

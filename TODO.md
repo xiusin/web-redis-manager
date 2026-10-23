@@ -6,3 +6,7 @@
 - [x] list / set / stream等数据优化
 - [x] list / hash / zset编辑
 - [x] list / set / stream查询请求后端
+- [x] CLI 参数解析: 支持引号/转义/全角空格, 不再 panic
+- [x] 慢命令不再被误判"连接已断开": 连接池探活 + 错误分类 + 失败重试
+- [x] 只读模式在服务端强制(含 CLI 与 websocket), 新增可选 API 令牌
+- [x] key 过滤显示真实匹配总数, "加载更多"进度与命中数一致

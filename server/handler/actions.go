@@ -47,15 +47,22 @@ type cliConns struct {
 var loc, _ = time.LoadLocation("PRC")
 
 func RedisManagerGetInfo(data RequestData) string {
-	client, _ := getRedisClient(data, false, false)
-	defer client.Close()
-	d, err := redis.String(client.Do("INFO"))
-	ThrowIf(err)
-
-	c, err := redis.Strings(client.Do("CONFIG", "GET", "*"))
-	ThrowIf(err)
-
-	logs, err := redis.Values(client.Do("SLOWLOG", "GET", 50))
+	var (
+		d    string
+		c    []string
+		logs []interface{}
+	)
+	err := withConn(data, false, func(client redis.Conn) error {
+		var err error
+		if d, err = redis.String(client.Do("INFO")); err != nil {
+			return err
+		}
+		if c, err = redis.Strings(client.Do("CONFIG", "GET", "*")); err != nil {
+			return err
+		}
+		logs, err = redis.Values(client.Do("SLOWLOG", "GET", 50))
+		return err
+	})
 	ThrowIf(err)
 
 	structLogs := []slowLog{}
@@ -227,28 +234,46 @@ func getFromInterfaceOrFloat64ToInt(id interface{}) int {
 }
 
 func RedisManagerRenameKey(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	defer client.Close()
-
-	newKey := data["newKey"].(string)
+	newKey := str(data["newKey"])
 	ThrowIf(len(newKey) == 0, "new key is empty")
 
-	exists, _ := redis.Int64(client.Do("EXISTS", newKey))
-	ThrowIf(exists != 0, "新名称已存在")
-
-	_, err := client.Do("RENAME", key, newKey)
+	err := withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		exists, err := redis.Int64(client.Do("EXISTS", newKey))
+		if err != nil {
+			return err
+		}
+		if exists != 0 {
+			return errors.New("新名称已存在")
+		}
+		_, err = client.Do("RENAME", key, newKey)
+		return err
+	})
 	ThrowIf(err)
 	return JSON(ResponseData{SuccessCode, "重命名成功", nil})
 }
 
 func RedisManagerMoveKey(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	defer client.Close()
-
-	_, err := client.Do("MOVE", key, data["todb"].(string))
+	// MOVE 之后 key 已经换了库, 连接级错误重试是幂等的(MOVE 不存在会返回 0),
+	// 可以放心走 withConn
+	err := withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		_, err := client.Do("MOVE", key, str(data["todb"]))
+		return err
+	})
 	ThrowIf(err)
-
 	return JSON(ResponseData{SuccessCode, "移动成功", nil})
+}
+
+// RedisPubSubGuarded 在只读模式等前置校验之后执行发布订阅。
+// guard 返回非空字符串表示被拒绝, 此时直接把原因回给调用方。
+func RedisPubSubGuarded(data RequestData, guard func() string) string {
+	if guard != nil {
+		if msg := guard(); msg != "" {
+			return msg
+		}
+	}
+	return RedisPubSub(data)
 }
 
 func RedisPubSub(data RequestData) string {
@@ -385,50 +410,78 @@ func RedisManagerCommand(data RequestData) string {
 	id := strconv.Itoa(getFromInterfaceOrFloat64ToInt(data["id"]))
 	conn, ok := cliClients.conns[id]
 	if !ok || conn == nil || conn.Err() != nil {
+		// 上一条命令超时会让连接进入脏状态, 这里顺手丢掉重建,
+		// 否则 CLI 之后每条命令都会拿到 "use of closed connection"
+		if conn != nil {
+			_ = conn.Close()
+		}
 		conn, _ = getRedisClient(data, false, false)
 		cliClients.conns[id] = conn
 	}
 	command, ok := data["command"]
 	ThrowIf(!ok, "command empty!")
 
-	var commands []interface{}
-
-	err := json.Unmarshal([]byte(command.(string)), &commands)
-	ThrowIf(err)
-	ThrowIf(len(commands) == 0, "command empty!")
-
-	cmdName, ok := commands[0].(string)
-	ThrowIf(!ok, "命令格式错误")
-
-	var flags []interface{}
-	for _, v := range commands[1:] {
-		// 参数不一定是字符串(用户可能写 SET k 1), 统一转成字符串再转义
-		rightfulParam := strings.Replace(fmt.Sprintf("%v", v), "\"", "\\\"", -1)
-		rightfulParam = strings.Replace(rightfulParam, "'", "\\'", -1)
-		flags = append(flags, rightfulParam)
+	cmdName, args, err := parseCommandPayload(command)
+	if err != nil {
+		return JSON(ResponseData{SuccessCode, SuccessMsg, "(error) " + err.Error()})
 	}
-	val, err := conn.Do(cmdName, flags...)
+	val, err := conn.Do(cmdName, args...)
 	if err != nil {
 		return JSON(ResponseData{SuccessCode, SuccessMsg, fmt.Sprintf("(error) %s", err)})
 	}
+	return JSON(ResponseData{SuccessCode, SuccessMsg, formatReply(val)})
+}
+
+// parseCommandPayload 解析前端提交的命令。
+//
+// 新前端提交 JSON 参数数组; 老前端提交的是整行命令字符串。两种都认,
+// 字符串一律走 parseCLIArgs, 不再用 strings.Split(str, " ") ——
+// 那样 SET key "a b" 会被拆散, 中文输入法打出来的全角空格也取不到参数。
+func parseCommandPayload(command interface{}) (string, []interface{}, error) {
+	switch raw := command.(type) {
+	case []interface{}:
+		if len(raw) == 0 {
+			return "", nil, errors.New("命令不能为空")
+		}
+		name := str(raw[0])
+		if name == "" {
+			return "", nil, errors.New("命令不能为空")
+		}
+		args := make([]interface{}, 0, len(raw)-1)
+		for _, v := range raw[1:] {
+			args = append(args, fmt.Sprintf("%v", v))
+		}
+		return name, args, nil
+	default:
+		args, complete := parseCLIArgs(decodeCommandArg(command))
+		if !complete {
+			return "", nil, errors.New("命令中引号未闭合")
+		}
+		if len(args) == 0 {
+			return "", nil, errors.New("命令不能为空")
+		}
+		return args[0], toInterfaces(args[1:]), nil
+	}
+}
+
+// formatReply 把 redigo 的返回值渲染成 redis-cli 风格的文本
+func formatReply(val interface{}) string {
 	if val == nil {
-		return JSON(ResponseData{SuccessCode, SuccessMsg, `(nil)`})
+		return "(nil)"
 	}
 	switch val := val.(type) {
 	case []byte, string:
 		res, _ := redis.String(val, nil)
-		return JSON(ResponseData{SuccessCode, SuccessMsg, res})
-
+		return res
 	case int64, int, int32:
 		res, _ := redis.Int64(val, nil)
-		return JSON(ResponseData{SuccessCode, SuccessMsg, fmt.Sprintf("(integer) %d", res)})
-
+		return fmt.Sprintf("(integer) %d", res)
 	case []interface{}:
 		var ret = ""
 		parseInterfaces(val, &ret)
-		return JSON(ResponseData{SuccessCode, SuccessMsg, ret})
+		return ret
 	default:
-		return JSON(ResponseData{SuccessCode, SuccessMsg, val})
+		return fmt.Sprintf("%v", val)
 	}
 }
 
@@ -546,9 +599,11 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 				// 建连失败必须返回 error: 用 ThrowIf 抛 panic 会被池子当成"建连成功但连接为空",
 				// 后续每次取连接都拿到坏连接, 节点就一直卡在 loading
 				conn, err = redis.Dial("tcp", config.Ip+":"+config.Port,
-					redis.DialConnectTimeout(5*time.Second),
-					redis.DialReadTimeout(30*time.Second),
-					redis.DialWriteTimeout(30*time.Second))
+					redis.DialConnectTimeout(dialConnectTimeout),
+					// 读超时按慢命令留余量(KEEYS/SORT/大 SCAN 都可能很慢),
+					// 单次超时由 withConn 丢弃并重建连接, 不再当成"服务器断了"
+					redis.DialReadTimeout(commandReadTimeout),
+					redis.DialWriteTimeout(dialWriteTimeout))
 				if err != nil {
 					return nil, err
 				}
@@ -567,12 +622,19 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 				return conn, nil
 			},
 			TestOnBorrow: func(c redis.Conn, t time.Time) error {
-				if time.Since(t) < 3*time.Minute {
-					return nil
+				// 两层检查缺一不可:
+				//   1. Err() != nil 说明这条连接已经出过错(超时/协议错), 再复用只会报
+				//      "use of closed network connection";
+				//   2. Err() 为 nil 不代表可用 —— 服务端踢掉连接后客户端要等下次读写才发现,
+				//      所以还要 PING 一次探活。
+				// 之前只在空闲超过 3 分钟时才 PING, 一次慢命令就能让后续每条命令都失败。
+				if isBrokenConn(c) {
+					return errBadConn
 				}
-				// 空闲太久的连接可能已被服务端踢掉, PING 不通时返回 error 让池子丢弃它
-				_, err := c.Do("PING")
-				return err
+				if _, err := c.Do("PING"); err != nil {
+					return err
+				}
+				return nil
 			},
 			MaxIdle: 3, MaxActive: 0, IdleTimeout: time.Minute * 10, Wait: true,
 		}
@@ -1141,150 +1203,251 @@ func scanPairs(client redis.Conn, cmd, key, fromAnchor string, size int) (scanPa
 	return page, nil
 }
 
-func RedisManagerConnectionServer(data RequestData) string {
-	client, _ := getRedisClient(data, false, false)
-	defer client.Close()
-	var err error
-	action := strings.Trim(data["action"].(string), " ")
-	switch action {
-	case "get_value":
-		index := getFromInterfaceOrFloat64ToInt(data["index"])
-		_, err = client.Do("SELECT", index)
-		ThrowIf(err)
-		key := data["key"].(string)
-		ThrowIf(key == "", FailedMsg)
-		typeStr, _ := redis.String(client.Do("TYPE", key))
-		if typeStr == "none" {
-			return JSON(ResponseData{5001, FailedMsg, nil})
-		}
-		ttl, _ := redis.Int64(client.Do("TTL", key))
-		// size 必须与前端分页器的 page-size 一致, 否则翻页会错位/翻不到第二页
-		size := contentPageSize
-		current := contentPage(data)
-		return JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size, newContentMatcher(data), data)})
-	case "dblist":
-		// 先向服务端确认库数量: 默认 16, 可通过 databases 配置扩展
-		dbCount := 16
-		if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
-			if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 {
-				dbCount = n
-			}
-		}
-		var dbs []int
-		for i := 0; i < dbCount; i++ {
-			// SELECT 失败说明连接已经不可用, 必须返回错误:
-			// 之前直接 break 后返回 200 + 空列表, 前端会当成"连上了但一个库都没有"
-			if _, err := client.Do("SELECT", i); err != nil {
-				return JSON(ResponseData{FailedCode, "连接已断开: " + errText(err), nil})
-			}
-			total, err := redis.Int(client.Do("DBSIZE"))
-			if err != nil {
-				return JSON(ResponseData{FailedCode, "读取数据库大小失败: " + errText(err), nil})
-			}
-			dbs = append(dbs, total)
-		}
-		// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
-		_, _ = client.Do("SELECT", 0)
-		return JSON(ResponseData{SuccessCode, "连接数据库成功", dbs})
-	case "select_db":
-		index := getFromInterfaceOrFloat64ToInt(data["index"])
-		if _, err := client.Do("SELECT", index); err != nil { //选择数据库
-			return JSON(ResponseData{FailedCode, "切换数据库失败: " + errText(err), nil})
-		}
-		// 支持游标分页: 前端传 cursor 与 size 逐页拉取, 避免一次把几十万 key 怼给浏览器
-		cursor := "0"
-		if v, ok := data["cursor"].(string); ok && v != "" {
-			cursor = v
-		}
-		size := keyPageSize(data)
-		var resKeys = map[string][]string{}
-
-		filter := "*"
-		if v, ok := data["filter"].(string); ok && v != "" {
-			// 老前端传的是裸匹配串, 这里补上通配符: 用户输入 user:* 或 user 都能命中
-			if !strings.ContainsAny(v, "*?[") {
-				v = "*" + v + "*"
-			}
-			filter = v
-		}
-
-		// SCAN 的 COUNT 只是提示值, 单次可能吐出远超 size 的 key;
-		// 循环扫描直到攒够 size 条或游标归零, 保证"加载更多"的进度是真实递增的
-		nextCur := cursor
-		for {
-			repl, err := client.Do("SCAN", nextCur, "MATCH", filter, "COUNT", size)
-			if err != nil {
-				return JSON(ResponseData{FailedCode, err.Error(), nil})
-			}
-			nextCur = string(repl.([]interface{})[0].([]byte))
-			keys, err := redis.Strings(repl.([]interface{})[1], nil)
-			if err != nil {
-				return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
-			}
-			for _, v := range keys {
-				resKeys[v] = append(resKeys[v], v)
-			}
-			if nextCur == "0" || len(resKeys) >= size {
-				break
-			}
-		}
-
-		// DBSIZE 是整库数量; 带过滤时按已扫到的数量作为规模参考
-		total, _ := redis.Int(client.Do("DBSIZE"))
-		if filter != "*" {
-			total = len(resKeys)
-		}
-		return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{
-			"keys": resKeys, "cursor": nextCur, "size": size, "count": total,
-		}})
+// serverActionError 把底层错误翻译成用户能看懂、且能区分原因的话。
+// 以前所有错误都写成"连接已断开", 一次慢命令超时就让用户以为 Redis 挂了。
+func serverActionError(prefix string, err error) string {
+	if err == nil {
+		return prefix
 	}
-	return JSON(ResponseData{FailedCode, "错误,无法解析到动作:" + action, nil})
+	msg := errText(err)
+	lower := strings.ToLower(msg)
+	switch {
+	case strings.Contains(lower, "timeout"), strings.Contains(lower, "deadline exceeded"):
+		return prefix + ": 命令执行超时(" + msg + "), 服务器可能正忙, 请稍后重试"
+	case strings.Contains(lower, "connection refused"), strings.Contains(lower, "connect:"):
+		return "连接已断开: " + msg
+	case strings.Contains(lower, "use of closed"), strings.Contains(lower, "broken pipe"),
+		strings.Contains(lower, "eof"), strings.Contains(lower, "reset by peer"):
+		return "连接已断开: " + msg
+	}
+	return prefix + ": " + msg
+}
+
+// RedisManagerConnectionServer 处理 DB 列表 / 切换 DB / 读取 key 内容。
+// 统一走 withConn: 连接级错误(超时、连接被重置)会丢弃连接并重试一次,
+// 不再把一次超时变成"连接已断开"、让前端把节点收起。
+func RedisManagerConnectionServer(data RequestData) string {
+	action := strings.Trim(str(data["action"]), " ")
+	var result string
+	err := withConn(data, false, func(client redis.Conn) error {
+		switch action {
+		case "get_value":
+			index := getFromInterfaceOrFloat64ToInt(data["index"])
+			if _, err := client.Do("SELECT", index); err != nil {
+				return err
+			}
+			key := data["key"].(string)
+			ThrowIf(key == "", FailedMsg)
+			typeStr, _ := redis.String(client.Do("TYPE", key))
+			if typeStr == "none" {
+				result = JSON(ResponseData{5001, FailedMsg, nil})
+				return nil
+			}
+			ttl, _ := redis.Int64(client.Do("TTL", key))
+			// size 必须与前端分页器的 page-size 一致, 否则翻页会错位/翻不到第二页
+			size := contentPageSize
+			current := contentPage(data)
+			result = JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size, newContentMatcher(data), data)})
+			return nil
+		case "dblist":
+			// 先向服务端确认库数量: 默认 16, 可通过 databases 配置扩展
+			dbCount := 16
+			if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
+				if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 {
+					dbCount = n
+				}
+			}
+			var dbs []int
+			for i := 0; i < dbCount; i++ {
+				// SELECT 失败才说明连接真的不可用; 之前直接 break 返回 200 + 空列表,
+				// 前端会当成"连上了但一个库都没有"
+				if _, err := client.Do("SELECT", i); err != nil {
+					return err
+				}
+				total, err := redis.Int(client.Do("DBSIZE"))
+				if err != nil {
+					return err
+				}
+				dbs = append(dbs, total)
+			}
+			// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
+			_, _ = client.Do("SELECT", 0)
+			result = JSON(ResponseData{SuccessCode, "连接数据库成功", dbs})
+			return nil
+		case "select_db":
+			result = selectDBPage(client, data)
+			return nil
+		}
+		return errUnknownAction(action)
+	})
+	if err != nil {
+		if _, ok := err.(unknownActionError); ok {
+			return JSON(ResponseData{FailedCode, err.Error(), nil})
+		}
+		return JSON(ResponseData{FailedCode, serverActionError("读取失败", err), nil})
+	}
+	return result
+}
+
+type unknownActionError string
+
+func (e unknownActionError) Error() string { return string(e) }
+
+func errUnknownAction(action string) error {
+	return unknownActionError("错误,无法解析到动作:" + action)
+}
+
+// selectDBPage 游标分页读取一个 DB 里的 key。
+// 带 filter 时额外把命中的 key 全部数一遍: 之前只拿"本次扫到的条数"当总数,
+// 前端就会显示"已加载 2 / 共 2", 用户以为库里只有这两条。
+func selectDBPage(client redis.Conn, data RequestData) string {
+	index := getFromInterfaceOrFloat64ToInt(data["index"])
+	if _, err := client.Do("SELECT", index); err != nil { //选择数据库
+		return JSON(ResponseData{FailedCode, "切换数据库失败: " + errText(err), nil})
+	}
+	// 支持游标分页: 前端传 cursor 与 size 逐页拉取, 避免一次把几十万 key 怼给浏览器
+	cursor := "0"
+	if v, ok := data["cursor"].(string); ok && v != "" {
+		cursor = v
+	}
+	size := keyPageSize(data)
+	var resKeys = map[string][]string{}
+
+	filter := "*"
+	if v, ok := data["filter"].(string); ok && strings.TrimSpace(v) != "" {
+		// 老前端传的是裸匹配串, 这里补上通配符: 用户输入 user:* 或 user 都能命中
+		if !strings.ContainsAny(v, "*?[") {
+			v = "*" + v + "*"
+		}
+		filter = v
+	}
+
+	// SCAN 的 COUNT 只是提示值, 单次可能吐出远超 size 的 key;
+	// 循环扫描直到攒够 size 条或游标归零, 保证"加载更多"的进度是真实递增的
+	nextCur := cursor
+	for {
+		repl, err := client.Do("SCAN", nextCur, "MATCH", filter, "COUNT", size)
+		if err != nil {
+			return JSON(ResponseData{FailedCode, err.Error(), nil})
+		}
+		items, ok := repl.([]interface{})
+		if !ok || len(items) != 2 {
+			return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
+		}
+		nextCur, _ = redis.String(items[0], nil)
+		keys, err := redis.Strings(items[1], nil)
+		if err != nil {
+			return JSON(ResponseData{FailedCode, "错误,无法解析SCAN返回值", nil})
+		}
+		for _, v := range keys {
+			resKeys[v] = append(resKeys[v], v)
+		}
+		if nextCur == "0" || len(resKeys) >= size {
+			break
+		}
+	}
+
+	// DBSIZE 是整库数量; 带过滤时单独扫一遍数命中总数
+	total, _ := redis.Int(client.Do("DBSIZE"))
+	if filter != "*" {
+		counted, err := countMatchedKeys(client, filter)
+		if err != nil {
+			return JSON(ResponseData{FailedCode, serverActionError("统计匹配 key 失败", err), nil})
+		}
+		total = counted
+	}
+	return JSON(ResponseData{SuccessCode, "读取所有key成功", RequestData{
+		"keys": resKeys, "cursor": nextCur, "size": size, "count": total,
+	}})
+}
+
+// countMatchedKeys 数出整个 DB 里匹配 filter 的 key 数量(同一 key 只算一次)
+func countMatchedKeys(client redis.Conn, filter string) (int, error) {
+	seen := map[string]struct{}{}
+	cursor := "0"
+	for {
+		repl, err := client.Do("SCAN", cursor, "MATCH", filter, "COUNT", 1000)
+		if err != nil {
+			return 0, err
+		}
+		items, ok := repl.([]interface{})
+		if !ok || len(items) != 2 {
+			return 0, errors.New("无法解析SCAN返回值")
+		}
+		cursor, _ = redis.String(items[0], nil)
+		keys, err := redis.Strings(items[1], nil)
+		if err != nil {
+			return 0, err
+		}
+		for _, v := range keys {
+			seen[v] = struct{}{}
+		}
+		if cursor == "0" {
+			return len(seen), nil
+		}
+	}
 }
 
 func RedisManagerRemoveKey(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	defer client.Close()
-	_, err := client.Do("UNLINK", key) // UNLINK (异步) 替代 DEL (同步)
+	err := withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		_, err := client.Do("UNLINK", key) // UNLINK (异步) 替代 DEL (同步)
+		return err
+	})
 	ThrowIf(err)
 	return JSON(ResponseData{SuccessCode, "删除成功", nil})
 }
 
 func RedisManagerFlushDB(data RequestData) string {
-	client, _ := getRedisClient(data, true, false)
-	defer client.Close()
-	_, err := client.Do("FLUSHDB")
+	err := withConn(data, true, func(client redis.Conn) error {
+		_, err := client.Do("FLUSHDB")
+		return err
+	})
 	ThrowIf(err)
 	return JSON(ResponseData{SuccessCode, "Successfully cleared the database", nil})
 }
 
 func RedisManagerRemoveRow(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	defer client.Close()
-	var err error
 	valType := data["type"].(string)
 	ThrowIf(valType == "", "Unable to parse data type")
-	switch valType {
-	case "list":
-		_, err = client.Do("LREM", key, 1, data["data"])
-	case "set":
-		_, err = client.Do("SREM", key, data["data"])
-	case "zset":
-		_, err = client.Do("ZREM", key, data["data"].(string))
-	case "hash":
-		_, err = client.Do("HDEL", key, rowField(data))
-	case "stream":
-		_, err = client.Do("XDEL", key, data["data"])
-	}
+	err := withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		var err error
+		switch valType {
+		case "list":
+			_, err = client.Do("LREM", key, 1, data["data"])
+		case "set":
+			_, err = client.Do("SREM", key, data["data"])
+		case "zset":
+			_, err = client.Do("ZREM", key, data["data"].(string))
+		case "hash":
+			_, err = client.Do("HDEL", key, rowField(data))
+		case "stream":
+			_, err = client.Do("XDEL", key, data["data"])
+		}
+		return err
+	})
 	ThrowIf(err)
 	return JSON(ResponseData{SuccessCode, "Successfully deleted", nil})
 }
 
 func RedisManagerUpdateKey(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	defer client.Close()
 	var err error
 	action := data["action"].(string)
 	var extraData = map[string]interface{}{}
+	// 每次操作包一层 withConn: 连接级错误会自动换一条连接重试,
+	// 用户的编辑不会因为一次网络抖动就被判"操作失败"
+	err = withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		return updateKeyOn(client, key, action, data, extraData)
+	})
+	ThrowIf(err)
+	return JSON(ResponseData{SuccessCode, "Operation successful", extraData})
+}
+
+// updateKeyOn 在给定连接上执行 updatekey 的具体动作
+func updateKeyOn(client redis.Conn, key, action string, data RequestData, extraData map[string]interface{}) error {
+	var err error
 	switch action {
 	case "ttl": //更新ttl时间
 		ttl := getFromInterfaceOrFloat64ToInt(data["ttl"])
@@ -1330,7 +1493,7 @@ func RedisManagerUpdateKey(data RequestData) string {
 			params := []interface{}{key, newId}
 			fvs := strings.Split(data["data"].(string), "\n")
 			if len(fvs)%2 == 1 {
-				return JSON(ResponseData{FailedCode, "stream值必须成对设置", nil})
+				return errors.New("stream值必须成对设置")
 			}
 			for _, fv := range fvs {
 				params = append(params, fv)
@@ -1342,7 +1505,7 @@ func RedisManagerUpdateKey(data RequestData) string {
 		case "hash":
 			rowkey := toString(data["rowkey"])
 			if rowkey == "" {
-				return JSON(ResponseData{FailedCode, "参数错误", nil})
+				return errors.New("参数错误")
 			}
 			_, err = client.Do("HSET", key, rowkey, data["data"])
 		}
@@ -1353,14 +1516,14 @@ func RedisManagerUpdateKey(data RequestData) string {
 		case "list":
 			_, ok := data["rowkey"]
 			if !ok {
-				return JSON(ResponseData{FailedCode, "请选择要编辑的数据", nil})
+				return errors.New("请选择要编辑的数据")
 			}
 			rowkey := getFromInterfaceOrFloat64ToInt(data["rowkey"])
 			_, err = client.Do("LSET", key, rowkey, data["data"])
 		case "set":
 			rowkey, ok := data["rowkey"].(string)
 			if !ok {
-				return JSON(ResponseData{FailedCode, "请选择要编辑的数据", nil})
+				return errors.New("请选择要编辑的数据")
 			}
 			_, _ = client.Do("SREM", key, rowkey)
 
@@ -1370,55 +1533,59 @@ func RedisManagerUpdateKey(data RequestData) string {
 			_, _ = client.Do("ZREM", key, rowkey)
 			_, err = client.Do("ZADD", key, scoreOf(data["score"]), data["data"])
 		case "stream":
-			return JSON(ResponseData{FailedCode, "不支持修改Steam内容", nil})
+			return errors.New("不支持修改Steam内容")
 		case "hash":
 			hashKey := toString(data["rowkey"])
 			ThrowIf(hashKey == "", "请选择要编辑的字段")
 			_, err = client.Do("HSET", key, hashKey, data["data"])
 		}
 	default:
-		return JSON(ResponseData{FailedCode, "Unable to parse action", nil})
+		return fmt.Errorf("Unable to parse action")
 	}
-	ThrowIf(err)
-	return JSON(ResponseData{SuccessCode, "Operation successful", extraData})
+	return err
 }
 
 func RedisManagerAddKey(data RequestData) string {
-	client, key := getRedisClient(data, true, true)
-	var err error
-	defer client.Close()
 	valType := data["type"].(string)
 	ThrowIf(valType == "", "Unable to parse data type")
-	switch valType {
-	case "list":
-		_, err = client.Do("LPUSH", key, data["data"].(string))
-	case "set":
-		_, err = client.Do("SADD", key, data["data"].(string))
-	case "zset":
-		_, err = client.Do("ZADD", key, scoreOf(data["rowKey"]), data["data"].(string))
-	case "string":
-		_, err = client.Do("SET", key, data["data"].(string))
-	case "stream":
-		newId := toString(data["rowKey"])
-		if len(strings.TrimSpace(newId)) == 0 {
-			newId = "*"
+	var streamID string
+	err := withConn(data, true, func(client redis.Conn) error {
+		key := requiredKey(data)
+		var err error
+		switch valType {
+		case "list":
+			_, err = client.Do("LPUSH", key, data["data"].(string))
+		case "set":
+			_, err = client.Do("SADD", key, data["data"].(string))
+		case "zset":
+			_, err = client.Do("ZADD", key, scoreOf(data["rowKey"]), data["data"].(string))
+		case "string":
+			_, err = client.Do("SET", key, data["data"].(string))
+		case "stream":
+			newId := toString(data["rowKey"])
+			if len(strings.TrimSpace(newId)) == 0 {
+				newId = "*"
+			}
+			params := []interface{}{key, newId}
+			fvs := strings.Split(data["data"].(string), "\n")
+			if len(fvs)%2 == 1 {
+				return errors.New("stream值必须成对设置")
+			}
+			for _, fv := range fvs {
+				params = append(params, fv)
+			}
+			streamID, err = redis.String(client.Do("XADD", params...))
+		case "hash":
+			rowkey := toString(data["rowKey"])
+			if rowkey == "" {
+				return errors.New("参数错误")
+			}
+			_, err = client.Do("HSET", key, rowkey, toString(data["data"]))
 		}
-		params := []interface{}{key, newId}
-		fvs := strings.Split(data["data"].(string), "\n")
-		if len(fvs)%2 == 1 {
-			return JSON(ResponseData{FailedCode, "stream值必须成对设置", nil})
-		}
-		for _, fv := range fvs {
-			params = append(params, fv)
-		}
-		_, err = redis.String(client.Do("XADD", params...))
-	case "hash":
-		rowkey := toString(data["rowKey"])
-		ThrowIf(rowkey == "", "参数错误")
-		_, err = client.Do("HSET", key, rowkey, toString(data["data"]))
-	}
+		return err
+	})
 	ThrowIf(err)
-	return JSON(ResponseData{SuccessCode, "操作成功", nil})
+	return JSON(ResponseData{SuccessCode, "操作成功", map[string]interface{}{"id": streamID}})
 }
 
 func JSON(data ResponseData) string {
