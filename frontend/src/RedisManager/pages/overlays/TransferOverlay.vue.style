@@ -1,0 +1,319 @@
+@import '../../theme.less';
+
+.rdm-transfer {
+    display: flex;
+    gap: 12px;
+    // 浮层 body 是纵向 flex, 这里要吃满它的高度
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+
+    &__form {
+        width: 300px;
+        flex: 0 0 300px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+        overflow: auto;
+        padding-right: 2px;
+    }
+
+    &__body {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+    }
+}
+
+.rdm-transfer .block {
+    padding: 10px 12px;
+    border: 1px solid @line;
+    border-radius: @radius;
+    background: @surface;
+
+    &__title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: @ink-700;
+    }
+}
+
+.rdm-transfer .hint {
+    margin: 6px 0 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: @ink-400;
+
+    &.is-warn {
+        color: @warning;
+    }
+}
+
+.rdm-transfer .rdm-modal-form.tight,
+.rdm-transfer .tight {
+    .ivu-form-item {
+        margin-bottom: 8px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+}
+
+.rdm-transfer .scope {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    min-width: 0;
+
+    &__key {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: @font-mono;
+        font-size: 12px;
+        color: @ink-900;
+    }
+
+    &__meta {
+        flex: 0 0 auto;
+        padding: 0 6px;
+        border-radius: @radius-xs;
+        background: @surface-sunken;
+        color: @ink-400;
+        font-size: 10px;
+        line-height: 16px;
+    }
+}
+
+.rdm-transfer .file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    &__name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        color: @ink-500;
+
+        &.is-empty {
+            color: @ink-300;
+        }
+    }
+}
+
+.rdm-transfer .hidden-file {
+    display: none;
+}
+
+.rdm-transfer .mt {
+    margin-top: 2px;
+}
+
+.rdm-transfer .body-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+
+    .title {
+        font-size: 12px;
+        font-weight: 600;
+        color: @ink-700;
+    }
+
+    .meta {
+        font-size: 11px;
+        color: @ink-400;
+    }
+
+    .spacer {
+        flex: 1;
+    }
+}
+
+.rdm-transfer .pane {
+    flex: 1 1 0;
+    min-height: 0;
+    border: 1px solid @line;
+    border-radius: @radius;
+    overflow: hidden;
+    display: flex;
+
+    .vue-codemirror,
+    .CodeMirror {
+        flex: 1 1 0;
+        height: 100%;
+        min-height: 0;
+    }
+
+    &__empty {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.7;
+        color: @ink-300;
+        background: @surface-sunken;
+    }
+
+    // 导入时上下分栏: 上半粘贴, 下半预览影响
+    &--split {
+        flex-direction: column;
+    }
+}
+
+.rdm-transfer .paste {
+    flex: 0 0 38%;
+    min-height: 90px;
+    padding: 10px;
+    border: none;
+    border-bottom: 1px solid @line;
+    outline: none;
+    resize: none;
+    font-family: @font-mono;
+    font-size: 11px;
+    line-height: 1.6;
+    color: @ink-800;
+    background: @surface;
+
+    &::placeholder {
+        color: @ink-300;
+    }
+}
+
+.rdm-transfer .preview {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+
+    &__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 10px;
+        border-bottom: 1px solid @line;
+        background: @surface-sunken;
+        font-size: 11px;
+        font-weight: 600;
+        color: @ink-600;
+
+        .meta {
+            font-weight: 400;
+            color: @ink-400;
+        }
+    }
+
+    &__body {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: auto;
+    }
+
+    &__empty {
+        padding: 20px;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.7;
+        color: @ink-300;
+    }
+
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 10px;
+        border-bottom: 1px solid @ink-75;
+        font-size: 11px;
+        min-width: 0;
+
+        &:last-child {
+            border-bottom: none;
+        }
+
+        .act {
+            flex: 0 0 32px;
+            font-weight: 600;
+        }
+
+        &.is-create .act {
+            color: @success;
+        }
+
+        &.is-overwrite .act {
+            color: @warning;
+        }
+
+        &.is-skip .act {
+            color: @ink-300;
+        }
+
+        .key {
+            flex: 1 1 auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-family: @font-mono;
+            color: @ink-800;
+        }
+
+        .type,
+        .n,
+        .ttl {
+            flex: 0 0 auto;
+            color: @ink-400;
+            font-family: @font-mono;
+            font-size: 10px;
+        }
+
+        // 原因可能很长, 单独占一行放在末尾
+        .reason {
+            flex: 1 1 100%;
+            color: @ink-400;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+    }
+}
+
+.rdm-transfer .result {
+    flex: 0 0 auto;
+    max-height: 120px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid @line;
+    border-radius: @radius;
+    background: @surface-sunken;
+
+    pre {
+        margin: 0;
+        font-family: @font-mono;
+        font-size: 11px;
+        line-height: 1.6;
+        color: @ink-700;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+}

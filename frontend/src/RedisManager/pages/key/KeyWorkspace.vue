@@ -15,6 +15,7 @@
                         :search="searchKey" :select-row="selectRow" :loading="loading" @flush="(k) => $emit('flush', k)"
                         @rename="(k) => $emit('rename', k)" @ttl="(k, d) => $emit('ttl', k, d)"
                         @move="(k) => $emit('move', k)" @remove-key="(k) => $emit('remove-key', k)"
+                        @export-key="(k) => $emit('export-key', k)"
                         @save-value="(k, d) => $emit('save-value', k, d)" @save-row="(k, d) => $emit('save-row', k, d)"
                         @row-select="(row, index, key, tab) => $emit('row-select', row, index, key, tab)"
                         @add-row="(k, d) => $emit('add-row', k, d)" @remove-row="(k, d) => $emit('remove-row', k, d)"

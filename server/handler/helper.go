@@ -43,6 +43,10 @@ type commandHelp struct {
 	Since   string `json:"since"`
 }
 
+// ThrowIf 按条件抛错。
+// 注意调用方传进来的绝大多数是 error: 当 err 是 nil 但被装进 interface{} 时,
+// 这个 interface 本身并不等于 nil, 会走进 error 分支 panic(nil)。
+// 所以 error 分支要先判空, 否则"成功"反而变成了一堆 "invalid type: <nil>" 的报错。
 func ThrowIf(cond interface{}, msg ...string) {
 	if cond == nil {
 		return
@@ -56,7 +60,10 @@ func ThrowIf(cond interface{}, msg ...string) {
 			panic(errors.New(msg[0]))
 		}
 	case error:
-		panic(cond)
+		if val == nil {
+			return
+		}
+		panic(val)
 	default:
 		panic(errors.New("ThrowIf only support types: error,bool: " + reflect.TypeOf(cond).String()))
 	}

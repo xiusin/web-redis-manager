@@ -19,6 +19,8 @@ var readonlyActions = map[string]struct{}{
 	"flushDB": {}, "renameKey": {}, "command": {}, "moveKey": {}, "pubsub": {},
 	// 连接配置本身也是写操作: 能改连接就能绕过只读去连别的库
 	"save": {}, "remove": {},
+	// 导入会写目标库; 导出只读, 不在这里拦
+	"importKeys": {}, "importRDB": {},
 }
 
 // guardReadonly 返回错误信息, 空字符串表示放行
@@ -103,3 +105,7 @@ func flatParams(values url.Values) map[string]interface{} {
 func actionOf(path string) string {
 	return strings.Replace(path, "/redis/connection/", "", 1)
 }
+
+// maxImportBody 限制导入内容大小: 导出的 JSON 可能很大, 但也不能无限,
+// 否则一次请求就能把服务端内存吃干净
+const maxImportBody = 32 << 20 // 32MB

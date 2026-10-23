@@ -221,15 +221,32 @@ func scoreOf(v interface{}) interface{} {
 	return fmt.Sprint(v)
 }
 
+// getFromInterfaceOrFloat64ToInt 把可选参数转成整数。
+// 参数缺失(nil) 时返回 0 而不是 panic: 很多接口的 index/todb 是可选的,
+// 调用方拿不到参数就整条请求失败, 用户只会看到"invalid type: <nil>"。
 func getFromInterfaceOrFloat64ToInt(id interface{}) int {
-	switch id := id.(type) {
+	switch v := id.(type) {
+	case nil:
+		return 0
 	case float64:
-		return int(id)
+		return int(v)
+	case float32:
+		return int(v)
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return int(n)
 	case string:
-		idInfo, _ := strconv.Atoi(id)
-		return idInfo
+		n, _ := strconv.Atoi(strings.TrimSpace(v))
+		return n
+	case []byte:
+		n, _ := strconv.Atoi(strings.TrimSpace(string(v)))
+		return n
 	default:
-		panic(fmt.Errorf("invalid type: %T", id))
+		return 0
 	}
 }
 

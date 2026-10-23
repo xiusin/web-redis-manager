@@ -46,8 +46,23 @@ export default {
     moveKey: async (data, callback) => {
         return await Vue.prototype.$Websocket.post('/redis/connection/moveKey', data, callback)
     },
+    // 导出: key 为空时按 filter 导出整个 DB
     dumpKey: async (data, callback) => {
         return await Vue.prototype.$Websocket.post('/redis/connection/dumpKey', data, callback)
+    },
+    // 导出 Redis 原生 DUMP 载荷(base64), 用于无损耗迁移
+    exportRDB: async (data, callback) => {
+        return await Vue.prototype.$Websocket.post('/redis/connection/exportRDB', data, callback)
+    },
+    // 导入前预览: 只读探测目标库, 返回 create / overwrite / skip 明细
+    importPreview: async (data, callback) => {
+        return await Vue.prototype.$Websocket.post('/redis/connection/importPreview', data, callback)
+    },
+    importKeys: async (data, callback) => {
+        return await Vue.prototype.$Websocket.post('/redis/connection/importKeys', data, callback)
+    },
+    importRDB: async (data, callback) => {
+        return await Vue.prototype.$Websocket.post('/redis/connection/importRDB', data, callback)
     },
 
     flushDB: async (data, callback) => {

@@ -239,3 +239,59 @@
 .ivu-progress-bg {
   background: @brand;
 }
+
+// 浮层外壳: 盖满当前工作区的内容面板(发布订阅/导出导入/服务监控共用)
+.rdm-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    background: @app-bg;
+
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: @quickbar-height;
+        flex: 0 0 @quickbar-height;
+        padding: 0 12px;
+        background: @surface;
+        border-bottom: 1px solid @ink-100;
+
+        .title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: @ink-900;
+            font-size: 13px;
+            font-weight: 600;
+
+            .ivu-icon {
+                color: @brand;
+            }
+        }
+
+        .desc {
+            color: @ink-300;
+            font-size: 12px;
+        }
+
+        .spacer {
+            flex: 1;
+        }
+    }
+
+    &__body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 12px;
+        // 浮层是绝对定位的整块区域, body 必须吃满剩余高度。
+        // 只写 flex:1 时, 里面按 100% 计算的子元素量不到可用高度,
+        // 会塌成内容高度(导出面板就只剩两百多像素)。
+        display: flex;
+        flex-direction: column;
+    }
+}
+

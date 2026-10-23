@@ -2,7 +2,7 @@
     <div class="rdm">
         <AppTopbar :is-desktop="isQtWebView()" :connection-id="currentConnectionId" :connection="currentConnection"
             :db-index="currentDbIndex" @new-connection="showLoginModal" @info="openInfoTab" @pubsub="openPubSubTab"
-            @cli="showCliModal" />
+            @cli="showCliModal" @export="openExportPanel('')" @import="openImportPanel" />
 
         <div class="rdm-body">
             <AppSidebar v-if="!isQtWebView()" :tree="connectionTreeList" :load-data="loadData"
@@ -19,6 +19,7 @@
                 :tab-label="tabLabel" @tab-remove="handleTabRemove" @flush="flushKey" @rename="renameKey"
                 @ttl="setTTL" @move="showMoveKeyModal" @remove-key="removeKey"
                 @save-value="onSaveValue" @save-row="onSaveRow" @row-select="getRowData"
+                @export-key="openExportPanel"
                 @add-row="addRow" @remove-row="removeRow" @change-page="changePage" @search="applySearch"
                 @update:search="onSearchChange">
                 <PubSubOverlay v-if="currentConnectionId !== '' && pubsubModal" :channels="channels"
@@ -26,6 +27,18 @@
                     :messages="chanMegs[getPubSubTabKey()] || []" :input-name="currentConnection + 'input'"
                     @update:selectedChannel="selectedChannel = $event" @update:customChannel="customChannel = $event"
                     @update:msg="channelMsg = $event" @send="sendToChannel" @close="pubsubModal = false" />
+
+                <TransferOverlay v-if="currentConnectionId !== '' && transferVisible" :mode="transferMode"
+                    :format="transferFormat" :transfer-key="transferKey" :filter="transferFilter"
+                    :db-index="currentDbIndex" :db-count="connectionDbNums[currentConnectionId] || 0"
+                    :content="transferContent" :target-db="transferTargetDb" :overwrite="transferOverwrite"
+                    :file-name="transferFileName" :preview="transferPreview" :result="transferResult"
+                    :loading="transferLoading" @update:format="transferFormat = $event"
+                    @update:filter="transferFilter = $event" @update:content="transferContent = $event"
+                    @update:targetDb="transferTargetDb = $event" @update:overwrite="transferOverwrite = $event"
+                    @option-change="onImportOptionChange" @file-change="onImportFile"
+                    @export="runExport" @preview="previewImport" @import="runImport"
+                    @download="downloadExport" @copy="copyExport" @close="transferVisible = false" />
 
                 <OverlayPanel v-if="currentConnectionId !== '' && infoModal" title="服务监控" icon="md-pulse"
                     :desc="currentConnection" @close="infoModal = false">
@@ -65,19 +78,33 @@ import KeyListPanel from './key/KeyListPanel'
 import KeyWorkspace from './key/KeyWorkspace'
 import PubSubOverlay from './overlays/PubSubOverlay'
 import OverlayPanel from './overlays/OverlayPanel'
+import TransferOverlay from './overlays/TransferOverlay'
 
 import sessionMixin from './mixins/sessionMixin'
 import pubsubMixin from './mixins/pubsubMixin'
+import exportMixin from './mixins/exportMixin'
 
 import { initTransport } from './transport'
 import { isQtWebView } from './utils/session'
 import { editorOptions } from './utils/editor'
 import { smllKey, isEmptyObj, PAGE_SIZE } from './utils/format'
+import { copyText } from './utils/clipboard'
 
 export default {
     name: 'MainPage',
-    components: { AppTopbar, AppSidebar, AppStatusbar, AppModals, KeyListPanel, KeyWorkspace, PubSubOverlay, OverlayPanel, InfoTabs },
-    mixins: [sessionMixin, pubsubMixin],
+    components: {
+        AppTopbar,
+        AppSidebar,
+        AppStatusbar,
+        AppModals,
+        KeyListPanel,
+        KeyWorkspace,
+        PubSubOverlay,
+        OverlayPanel,
+        TransferOverlay,
+        InfoTabs
+    },
+    mixins: [sessionMixin, pubsubMixin, exportMixin],
     data() {
         return {
             editorOpt: editorOptions,
@@ -137,7 +164,20 @@ export default {
             searchTimers: {}, // 检索输入去抖
             keyFilterTimer: null,
             pubsubRetry: 0,
-            pubsubSubscribedId: '' // 已在 websocket 上订阅的连接 id
+            pubsubSubscribedId: '', // 已在 websocket 上订阅的连接 id
+            // 导出/导入浮层状态: 界面在 overlays/TransferOverlay.vue, 逻辑在 mixins/exportMixin.js
+            transferVisible: false,
+            transferMode: 'export',
+            transferFormat: 'json',
+            transferKey: '',
+            transferFilter: '',
+            transferContent: '',
+            transferTargetDb: 0,
+            transferOverwrite: false,
+            transferFileName: '',
+            transferPreview: null,
+            transferResult: '',
+            transferLoading: false
         }
     },
     computed: {
@@ -158,6 +198,10 @@ export default {
     },
     methods: {
         isQtWebView,
+        // 剪贴板工具已经在 utils 里处理了非安全上下文的回退, 这里只补上提示用的 Vue
+        $copyText(text) {
+            copyText(text, this.constructor)
+        },
         smllKey,
         isEmptyObj,
         tabLabel(key) {
