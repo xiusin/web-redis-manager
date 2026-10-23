@@ -2,9 +2,9 @@ package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/xiusin/logger"
@@ -45,29 +45,16 @@ func RegisterRouter(mux *http.ServeMux) {
 				writer.Header().Set("Content-Type", "application/json")
 				defer func() {
 					if err := recover(); err != nil {
-						_, _ = writer.Write([]byte(handler.JSON(handler.ResponseData{Status: handler.FailedCode, Msg: err.(error).Error()})))
+						_, _ = writer.Write([]byte(handler.JSON(handler.ResponseData{Status: handler.FailedCode, Msg: panicText(err)})))
 					}
 				}()
 
-				var params url.Values
-				data := make(map[string]interface{})
-				if request.Method == http.MethodPost {
-					_ = request.ParseForm()
-					params = request.PostForm
-				} else {
-					params = request.URL.Query()
-				}
-				for param, values := range params {
-					if len(values) > 0 {
-						data[param] = values[0]
-					} else {
-						data[param] = nil
-					}
-				}
-				if data["id"] != nil {
-					cfg, err := handler.GetServerCfg(data)
-					handler.ThrowIf(err)
-					handler.CheckReadonly(cfg.Readonly, strings.Replace(request.URL.Path, "/redis/connection/", "", 1))
+				data := flatParams(requestParams(request))
+				action := actionOf(request.URL.Path)
+				// 只读模式必须在服务端守: 前端状态拦不住直接发的 POST
+				if msg := guardReadonly(action, data); msg != "" {
+					_, _ = writer.Write([]byte(handler.JSON(handler.ResponseData{Status: handler.FailedCode, Msg: msg})))
+					return
 				}
 				_, _ = writer.Write([]byte(handle(data)))
 			}
@@ -81,21 +68,22 @@ func RegisterRouter(mux *http.ServeMux) {
 			}
 		}()
 		if request.Method == http.MethodPost {
-			data := make(map[string]interface{})
-			_ = request.ParseForm()
-			params := request.PostForm
-			for param, values := range params {
-				if len(values) > 0 {
-					data[param] = values[0]
-				} else {
-					data[param] = nil
-				}
+			data := flatParams(requestParams(request))
+			if msg := guardReadonly("pubsub", data); msg != "" {
+				writer.Header().Set("Content-Type", "application/json")
+				_, _ = writer.Write([]byte(handler.JSON(handler.ResponseData{Status: handler.FailedCode, Msg: msg})))
+				return
 			}
 			_, _ = writer.Write([]byte(handler.RedisPubSub(data)))
 			return
 		}
 
-		ws, _ := upgrader.Upgrade(writer, request, nil)
+		ws, err := upgrader.Upgrade(writer, request, nil)
+		if err != nil {
+			logger.Warningf("pubsub upgrade failed: %v", err)
+			return
+		}
+		defer ws.Close()
 		for {
 			_, msg, err := ws.ReadMessage()
 			if err != nil {
@@ -106,7 +94,23 @@ func RegisterRouter(mux *http.ServeMux) {
 				continue
 			}
 			data["ws"] = ws
-			handler.RedisPubSub(data)
+			// websocket 上发消息同样属于写操作, 只读连接不能借 ws 绕过去
+			if result := handler.RedisPubSubGuarded(data, func() string {
+				return guardReadonly("pubsub", data)
+			}); result != "" {
+				_ = ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
+				_ = ws.WriteMessage(websocket.TextMessage, []byte(handler.JSON(handler.ResponseData{
+					Status: handler.FailedCode, Msg: result,
+				})))
+			}
 		}
 	})
+}
+
+// panicText panic 的取值不一定是 error, 直接断言会在 recover 里二次 panic
+func panicText(v interface{}) string {
+	if err, ok := v.(error); ok {
+		return err.Error()
+	}
+	return fmt.Sprint(v)
 }

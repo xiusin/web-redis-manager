@@ -83,6 +83,14 @@ export default {
         let that = this
         window.setTimeout(() => {
             Api.getCommand(null, (data) => {
+                // 命令列表拉不到时不要建空表就注册: 否则每条命令都提示"not found",
+                // 看起来像 Redis 不支持, 实际是请求失败了
+                if (!data || data.status !== 200 || !data.data || !data.data['helpers']) {
+                    this.$ptty.set_command_option({
+                        out: '(error) 无法加载命令列表: ' + ((data && data.msg) || '服务端不可用')
+                    })
+                    return
+                }
                 this.$ptty.helpers = data.data['helpers']
                 for (let i in data.data['helpers']) {
                     this.$ptty.register('command', {
@@ -93,10 +101,18 @@ export default {
                                 id: that.id,
                                 index: that.index
                             }, (data) => {
-                                if (data.data) {
-                                    cmd.out = data.data.replace(/\n/g, '<br/>')
-                                    call(cmd)
+                                // 之前只在有 data 时才 call(cmd), 请求失败(只读模式/服务端错误)
+                                // 时终端就一直转圈, 用户以为命令卡住了
+                                if (!data) {
+                                    cmd.out = '(error) 没有收到服务端响应'
+                                } else if (data.status !== 200 && !data.data) {
+                                    cmd.out = '(error) ' + (data.msg || '命令执行失败')
+                                } else if (data.data !== undefined && data.data !== null) {
+                                    cmd.out = String(data.data).replace(/\n/g, '<br/>')
+                                } else {
+                                    cmd.out = '(nil)'
                                 }
+                                call(cmd)
                             })
                         },
                         help: data.data['helpers'][i].summary

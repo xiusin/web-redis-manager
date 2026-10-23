@@ -1,5 +1,17 @@
 import Vue from 'vue'
 
+// wsSend 往已建立的 websocket 上发一条请求。
+// 订阅链路的鉴权令牌必须在这里补: 后端在 WS 消息里要求同样的 api_token,
+// 只在 HTTP 上带令牌会让"发布订阅"在开启令牌后静默失效。
+const wsSend = (data) => {
+    const payload = Object.assign({}, data || {})
+    const token = Vue.prototype.$rdmApiToken
+    if (token) payload.api_token = token
+    if (window.$websocket && window.$websocket.readyState === 1) {
+        window.$websocket.send(JSON.stringify(payload))
+    }
+}
+
 export default {
     connectionTest: async (data, callback) => {
         return await Vue.prototype.$Websocket.post('/redis/connection/test', data, callback)
@@ -50,9 +62,12 @@ export default {
     getCommand: async (data, callback) => {
         return await Vue.prototype.$Websocket.post('/redis/connection/get-command', data, callback)
     },
-    pubSub: async (data, callback) => {
-        return await Vue.prototype.$Websocket.post('/redis/connection/pubsub', data, callback)
+    pubSub: (data, callback) => {
+        // 订阅走长连接, 不能再发普通 POST: 服务端只把 WS 上的消息当订阅者
+        if (callback) callback({ status: 200, msg: 'sent', data: null })
+        return wsSend(data)
     },
+    wsPost: wsSend,
     info: async (data, callback) => {
         return await Vue.prototype.$Websocket.post('/redis/connection/info', data, callback)
     },
