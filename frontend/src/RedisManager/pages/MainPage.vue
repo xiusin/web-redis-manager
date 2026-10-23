@@ -837,6 +837,12 @@
             margin-top: 10px;
             padding: 0 2px;
             border-top: 1px solid @line;
+
+            .hint {
+                margin-right: auto;
+                color: @ink-300;
+                font-size: 11px;
+            }
         }
     }
 
@@ -889,6 +895,15 @@
 
         .stack > * + * {
             margin-top: 8px;
+        }
+
+        .page-hint {
+            display: block;
+            text-align: center;
+            color: @ink-300;
+            font-family: @font-mono;
+            font-size: 11px;
+            letter-spacing: 0.02em;
         }
 
         // 侧栏提示不做成大色块, 收成一行带左线的说明
@@ -1546,6 +1561,7 @@
                                     <codemirror v-model="data.data" ref="stringCodeMirror" :options="editorOpt" />
                                 </div>
                                 <div class="rdm-editor__foot">
+                                    <span class="hint">修改后需手动保存</span>
                                     <Button size="small" type="primary" icon="md-checkmark" @click="updateValue(key, data, 'value')"
                                         :loading="buttonLoading">保存修改</Button>
                                 </div>
@@ -1557,7 +1573,7 @@
                                     <div class="rdm-tablewrap">
                                         <Table :highlightRow="true" @on-row-click="getRowData" ref="currentRowTable"
                                             :columns="getColumns(data.type)"
-                                            :data="formatItem(data.type, data.data, data.current, data.size, key)" />
+                                            :data="formatItem(data.type, data.data, data.current, key)" />
                                     </div>
                                     <!-- 选中行的完整内容编辑区 -->
                                     <div class="rdm-roweditor">
@@ -1583,8 +1599,9 @@
                                             <Icon type="md-options" />
                                         </div>
                                         <div class="stack">
-                                            <Alert v-if="data.count > data.size" type="warning">共 {{ data.count }} 条，本次仅返回
-                                                {{ data.size }} 条</Alert>
+                                            <Alert v-if="data.count > pageSize" type="warning">
+                                                共 {{ data.count }} 条，分页浏览（每页 {{ pageSize }} 条）
+                                            </Alert>
                                             <Button long size="small" icon="md-add" @click="addRow(key, data)">插入一行</Button>
                                             <Button long size="small" icon="md-remove" @click="removeRow(key, data)">删除选中行</Button>
                                         </div>
@@ -1595,11 +1612,15 @@
                                             <Icon type="md-funnel" />
                                         </div>
                                         <div class="stack">
-                                            <Input placeholder="在结果中搜索..." v-model="searchKey"
+                                            <Input placeholder="在本页结果中搜索..." v-model="searchKey"
                                                 @on-change="onSearchChange(key)" clearable />
-                                            <Page :current="data.current" :page-size="data.size" :total="data.count"
-                                                :transfer="true" @on-change="(page) => changePage(page, data, key)" simple
+                                            <Page v-if="data.count > 0" :current="data.current" :page-size="pageSize"
+                                                :total="data.count" :transfer="true"
+                                                @on-change="(page) => changePage(page, data, key)" simple
                                                 style="text-align:center" />
+                                            <span class="page-hint">
+                                                第 {{ data.current || 1 }} 页 · 共 {{ Math.max(1, Math.ceil((data.count || 0) / pageSize)) }} 页
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -1964,6 +1985,7 @@ export default {
             hoverKey: '', // 树节点 hover 状态, 控制删除按钮显隐
             keyCursor: '0', // key 列表 SCAN 游标, '0' 表示已到末尾
             keyPageSize: 3000, // 单次拉取的 key 数量
+            pageSize: 50, // 集合类型内容分页大小, 必须与后端 contentPageSize 一致
             activeKeyIndex: -1, // 当前选中的 key 在列表中的下标
             connectionDbNums: {},
             customChannel: '',
@@ -2084,10 +2106,38 @@ export default {
     },
     methods: {
         changePage(page, data, key) {
+            if (!data || data.current === page) return
             // 切换页时清掉上一页的选中行, 避免删除操作作用到别的行的数据
-            data.current = page
             this.currentSelectRowData = {}
-            this.invalidateCache(key)
+            this.loadKeyPage(key, page)
+        },
+        // 按页拉取集合内容: 分页在服务端完成, 不用把整个 list/hash 搬到浏览器
+        loadKeyPage(key, page) {
+            if (!key) return
+            this.keyLoading = true
+            this.currentLoadingKey = key
+            Api.connectionServer({
+                id: this.currentConnectionId,
+                index: this.currentDbIndex,
+                action: 'get_value',
+                key: key,
+                current: page
+            }, (res) => {
+                this.keyLoading = false
+                if (res.status === 5000) {
+                    this.$Message.error(res.msg)
+                    return
+                }
+                if (res.status === 5001) {
+                    this.deleteTabKey(key)
+                    return
+                }
+                if (!this.tabs[this.getTabsKey()]) {
+                    this.$set(this.tabs, this.getTabsKey(), { keys: {} })
+                }
+                this.$set(this.tabs[this.getTabsKey()].keys, key, res.data)
+                this.invalidateCache(key)
+            })
         },
         showMoveKeyModal(key) {
             this.moveKey.modal = true
@@ -2096,6 +2146,10 @@ export default {
         moveKeyOk() {
             if (this.moveKey.db < 0) {
                 this.$Message.error('请选择目标DB')
+                return
+            }
+            if (this.moveKey.db === this.currentDbIndex) {
+                this.$Message.error('目标库与当前库相同')
                 return
             }
             this.modal_loading = true
@@ -2113,6 +2167,8 @@ export default {
                     this.keysList.splice(index, 1)
                     this.updateDbKeyCount('sub')
                 }
+                // 目标库多了一个 key, 节点计数同步 +1, 否则要重新展开才准
+                this.updateDbKeyCount(1, this.moveKey.db)
                 this.moveKey.modal = false
                 this.moveKey.db = -1
                 this.moveKey.key = ''
@@ -2294,16 +2350,19 @@ export default {
                     this.$Message.success(res.msg)
                     this.addKeyModal = false
                     // 新 key 直接进左侧列表, 避免新增后必须手动刷新整库
-                    if (this.keysList.indexOf(param.key) === -1) {
+                    // 已存在的 key 只是被覆盖写入, 不应重复加行, 也不该抬总数
+                    const existed = this.keysList.indexOf(param.key) > -1
+                    if (!existed) {
                         this.keysList.push(param.key)
                         this.keyFilter = ''
+                        this.currentTotalKeyNum++
                     }
                     const handleData = this.currentHandleNodeData.data
                     if (handleData && handleData.expand) {
                         this.append(this.currentHandleNodeData.data, param, 'addkey')  // 只有父节点展开的时候才添加节点
                     }
                     this.currentHandleNodeData = {}
-                    this.updateDbKeyCount('add')
+                    if (!existed) this.updateDbKeyCount('add')
                 }
             })
         },
@@ -2328,6 +2387,10 @@ export default {
             }
         },
         removeRow(key, data) {
+            if (!this.currentSelectRowData || !this.currentSelectRowData.key) {
+                this.$Message.error('请先在表格中选择一行')
+                return
+            }
             this.buttonLoading = true
             let delKey = data.type === 'hash' || data.type === 'stream' ? this.currentSelectRowData.key : this.currentSelectRowData.value
             Api.removeRow({
@@ -2340,44 +2403,46 @@ export default {
                 this.buttonLoading = false
                 if (res.status !== 200) {
                     this.$Message.error(res.msg)
+                    return
                 }
+                const row = this.currentSelectRowData
+                const rows = data.data || []
                 let tmp = []
                 let isremove = false
-                if (data.type !== 'hash' && data.type !== 'zset' && data.type !== 'stream') {
-                    for (let i = 0; i < data.data.length; i++) {
-                        if (!isremove && data.data[i] === this.currentSelectRowData.value) {
+                if (data.type === 'hash' || data.type === 'list' || data.type === 'set') {
+                    for (let i = 0; i < rows.length; i++) {
+                        if (!isremove && rows[i] === row.value) {
                             isremove = true
                             continue
                         }
-                        tmp.push(data.data[i])
+                        tmp.push(rows[i])
                     }
-                    isremove = false
                     data.data = tmp
-                }
-                if (data.type === 'zset') {
-                    for (let i = 0; i < data.data.length; i++) {
-                        if (!isremove && data.data[i].score === this.currentSelectRowData.key) {
+                } else if (data.type === 'zset') {
+                    for (let i = 0; i < rows.length; i++) {
+                        if (!isremove && String(rows[i].score) === String(row.key) && rows[i].value === row.value) {
                             isremove = true
                             continue
                         }
-                        tmp.push(data.data[i])
+                        tmp.push(rows[i])
                     }
                     data.data = tmp
-                    isremove = false
                 } else if (data.type === 'stream') {
-                    for (let i = 0; i < data.data.length; i++) {
-                        for (let id in data.data[i]) {
-                            if (!isremove && id !== this.currentSelectRowData.key) {
-                                tmp.push(data.data[i])
-                            }
+                    for (let i = 0; i < rows.length; i++) {
+                        // stream 的一条记录形如 { "<id>": [f, v, ...] }, 靠 id 比对
+                        if (!isremove && Object.prototype.hasOwnProperty.call(rows[i], row.key)) {
+                            isremove = true
+                            continue
                         }
+                        tmp.push(rows[i])
                     }
                     data.data = tmp
-                    isremove = false
-                } else {
-                    delete data.data[this.currentSelectRowData.key]
                 }
-                this.currentSelectRowData = { 'value': '' }
+                // set / zset 是真的删了; list 用 LREM 只移除一个匹配元素; hash 用 HDEL
+                if (isremove || data.type === 'hash') {
+                    data.count = Math.max(0, (data.count || 0) - 1)
+                }
+                this.currentSelectRowData = {}
                 this.invalidateCache(key)
             })
         },
@@ -2393,63 +2458,75 @@ export default {
             this.ttlValue.key = key
             this.ttlValue.data = data
         },
+        // 行内容 / TTL / 增行的写操作: 先落库, 成功后再动本地状态。
+        // 之前是"先改内存再请求", 服务端一报错(只读、字段冲突、类型不支持)界面就和真实数据对不上。
         updateValue(key, data, action) {
-            // 判断操作
-            let type = data.type
-            if (!type) {
-                type = data.data.type
-            }
+            let type = data.type || (data.data && data.data.type)
             let rowIndex = null
             let newRowValue = data.newRowValue
             let newRowKey = data.newRowKey
+            const selectRow = this.currentSelectRowData
+
+            if (action === 'ttl') {
+                const ttl = Number(data.ttl)
+                if (!isFinite(ttl) || ttl < -1) {
+                    this.$Message.error('TTL 只能是 -1(永不过期) 或不小于 0 的秒数')
+                    return
+                }
+            }
+
+            if (action === 'updateRowValue') {
+                if (!selectRow || !selectRow.key) {
+                    this.$Message.error('请先在表格中选择一行')
+                    return
+                }
+                if (type === 'stream') {
+                    this.$Message.error('Stream 类型不支持修改')
+                    return
+                }
+                rowIndex = selectRow.index
+                newRowKey = selectRow.key
+                newRowValue = selectRow.value
+                if (!newRowValue) {
+                    this.$Message.error('请设置要操作 Key / Value')
+                    return
+                }
+                // set / zset 是靠"删旧值再写新值"实现的, 旧值必须一起带上
+                if (type === 'set' || type === 'zset') {
+                    rowIndex = selectRow.oldValue
+                }
+            }
+
             if (action === 'addrow') {
+                const rows = (data.data && data.data.data) || []
                 if (type === 'zset') {
-                    for (let i in data.data.data) {
-                        if (data.data.data[i].value === data.newRowValue) {
-                            this.$Message.error('已经存在值')
+                    if (!newRowKey && newRowKey !== 0) {
+                        this.$Message.error('请填写分值')
+                        return
+                    }
+                    for (let i = 0; i < rows.length; i++) {
+                        if (String(rows[i].value) === String(data.newRowValue)) {
+                            this.$Message.error('该分值下已存在相同的值')
                             return
                         }
                     }
-                }
-                type = data.data.type
-                if (!data.data.data) data.data.data = []
-                rowIndex = data.data.data.length
-                let rowKey = type === 'zset' ? rowIndex : (newRowKey || rowIndex)
-                this.$set(data.data, rowKey, data.newRowValue)
-                if (typeof data.data.data === 'object' && (data.newRowKey) && type !== 'zset') {
-                    data.data.data[data.newRowKey] = data.newRowValue
-                } else if (type === 'zset') {
-                    rowIndex = Number(data.newRowKey)
+                    rowIndex = Number(newRowKey)
+                } else if (type === 'hash' && !newRowKey) {
+                    this.$Message.error('请填写 field 名称')
+                    return
+                } else if (type === 'stream' && data.newRowValue.split('\n').length % 2 === 1) {
+                    this.$Message.error('Stream 的字段与值必须成对填写')
+                    return
                 }
             }
-            if (action === 'updateRowValue') {
-                if (type === 'stream') {
-                    this.$Message.error('Stream类型不可修改')
-                    return
-                }
-                rowIndex = this.currentSelectRowData.index
-                newRowKey = this.currentSelectRowData.key
-                newRowValue = this.currentSelectRowData.value
-                if (!newRowValue) {
-                    this.$Message.error('请设置要操作Key / Value')
-                    return
-                }
 
-                this.$set(data.data, type === 'hash' ? this.currentSelectRowData.key : this.currentSelectRowData.index, type === 'zset' ? {
-                    'score': newRowKey,
-                    'value': newRowValue
-                } : newRowValue)
-                if (type === 'set' || type === 'zset') {
-                    rowIndex = this.currentSelectRowData.oldValue
-                }
-            }
             this.buttonLoading = true
             Api.updateKey({
                 key: key,
-                data: type !== 'string' ? newRowValue : data.data,
+                data: type === 'string' && action === 'value' ? data.data : newRowValue,
                 type: type,
                 ttl: Number(data.ttl),
-                action: action !== 'ttl' ? action : 'ttl',
+                action: action,
                 rowkey: type === 'hash' ? newRowKey : rowIndex,
                 score: newRowKey,
                 id: this.currentConnectionId,
@@ -2458,29 +2535,37 @@ export default {
                 this.buttonLoading = false
                 if (res.status !== 200) {
                     this.$Message.error(res.msg)
-                } else {  // 设置成功
-                    this.addRowModal = false
-                    this.ttlModal = false
-                    this.$Message.success(res.msg)
-                    if (action === 'addrow') {
-                        // 用 $set/$delete 保证 hash/list 等新增行能触发重渲染
-                        const rows = data.data.data
-                        if (type === 'hash') {
-                            this.$set(rows, newRowKey, data.newRowValue)
-                        } else if (type === 'zset') {
-                            rows.push({ 'score': newRowKey, 'value': data.newRowValue })
-                        } else if (type === 'stream') {
-                            const item = {}
-                            item[res.data.id] = data.newRowValue.split('\n')
-                            rows.push(item)
-                        } else {
-                            rows.push(data.newRowValue)
-                        }
-                        data.count = (data.count || 0) + 1
-                    }
-                    // 数据已变, 缓存必须失效
-                    this.invalidateCache(key)
+                    return
                 }
+                this.addRowModal = false
+                this.ttlModal = false
+                this.$Message.success(res.msg)
+                if (action === 'ttl' && data) {
+                    // 工具条上的 TTL 是本地值, 落库成功后要同步, 否则还显示旧值
+                    this.$set(data, 'ttl', Number(data.ttl))
+                }
+                if (action === 'addrow') {
+                    const rows = (data.data && data.data.data) || []
+                    if (type === 'hash') {
+                        this.$set(data.data.data, newRowKey, data.newRowValue)
+                    } else if (type === 'zset') {
+                        rows.push({ 'score': String(newRowKey), 'value': data.newRowValue })
+                    } else if (type === 'stream') {
+                        const item = {}
+                        item[res.data.id] = data.newRowValue.split('\n')
+                        rows.push(item)
+                    } else {
+                        rows.push(data.newRowValue)
+                    }
+                    data.count = (data.count || 0) + 1
+                    // 新行落在末页, 跳到末页让用户直接看到结果
+                    const lastPage = Math.max(1, Math.ceil((data.count || 1) / this.pageSize))
+                    if (lastPage !== data.current) {
+                        this.changePage(lastPage, data, key)
+                    }
+                }
+                // 数据已变, 解析缓存必须失效
+                this.invalidateCache(key)
             })
         },
         removeKey(key, callback, tips) {
@@ -2505,8 +2590,10 @@ export default {
                     const index = this.keysList.indexOf(key)
                     if (index > -1) {
                         this.keysList.splice(index, 1)
-                        this.updateDbKeyCount('sub')
                     }
+                    this.updateDbKeyCount('sub')
+                    // 删掉的是当前库的 key, 列表头的总数也要跟着走
+                    if (this.currentTotalKeyNum > 0) this.currentTotalKeyNum--
                     this.activeKeyIndex = -1
                 })
             }
@@ -2531,6 +2618,14 @@ export default {
                     return
                 } else if (res.status === 5001) {
                     this.deleteTabKey(key)
+                    // key 已不存在于服务端, 列表里也一并摘掉, 别留个点不开的行
+                    const index = this.keysList.indexOf(key)
+                    if (index > -1) {
+                        this.keysList.splice(index, 1)
+                        if (this.activeKeyIndex === index) this.activeKeyIndex = -1
+                        this.updateDbKeyCount('sub')
+                        if (this.currentTotalKeyNum > 0) this.currentTotalKeyNum--
+                    }
                     return
                 }
                 this.$set(this.tabs[this.getTabsKey()].keys, key, res.data)
@@ -2545,9 +2640,11 @@ export default {
         clearCurrentTabs() {
             const tab = this.tabs[this.getTabsKey()]
             if (tab) {
-                tab.keys = {}
+                this.$set(tab, 'keys', {})
             }
             this.keyCache = {}
+            this.searchCacheFlag = {}
+            this.currentSelectRowData = {}
             this.activeKeyIndex = -1
             this.currentKey = ''
         },
@@ -2631,64 +2728,48 @@ export default {
                 this.currentKey = Object.keys(tab.keys)[0] || ''
             }
         },
-        // 按分页切片展示表格数据, 解析结果做缓存, 避免每次重渲染都全量遍历
+        // 服务端已按页返回, 这里只做行数据整形 + 缓存, 避免每次重渲染都重新拼一遍
         formatItem(type, data, page, key) {
             if (!data) return []
             if (!page) page = 1
-            const size = 50
-            const offset = (page - 1) * size
-            const cacheKey = key + '|' + type + '|' + page + '|' + (this.searchCacheFlag[key] || 0)
+            const cacheKey = key + '|' + type + '|' + page + '|' + (this.searchCacheFlag[key] || 0) + '|' + this.searchKey
             if (this.keyCache[cacheKey]) return this.keyCache[cacheKey]
             const search = this.searchKey
             const strlen = 80
+            const hit = (text) => !search || String(text).indexOf(search) > -1
+            const clip = (text) => (text.length > strlen ? text.substr(0, strlen) + '...' : text)
             let res = []
             switch (type) {
                 case 'hash':
-                    for (let i in data) {
-                        if (!search || i.indexOf(search) > -1 || data[i].indexOf(search) > -1) {
-                            res.push({
-                                key: i,
-                                value: data[i].length > strlen ? data[i].substr(0, strlen) + '...' : data[i],
-                                fullValue: data[i]
-                            })
-                        }
+                    // 后端返回 [field, value, field, value, ...] 扁平数组
+                    for (let i = 0; i + 1 < data.length; i += 2) {
+                        const field = data[i]
+                        const value = data[i + 1]
+                        if (!hit(field) && !hit(value)) continue
+                        res.push({ key: field, value: clip(value), fullValue: value })
                     }
                     break
                 case 'stream':
-                    for (let i in data) {
-                        if (!search || i.indexOf(search) > -1 || data[i].join(' ').indexOf(search) > -1) {
-                            for (let datumKey in data[i]) {
-                                res.push({
-                                    key: datumKey,
-                                    value: data[i][datumKey].join(' '),
-                                    fullValue: data[i][datumKey]
-                                })
-                            }
-                        }
-                    }
+                    data.forEach((item) => {
+                        Object.keys(item).forEach((id) => {
+                            const fields = item[id] || []
+                            if (!hit(id) && !hit(fields.join(' '))) return
+                            res.push({ key: id, value: fields.join(' '), fullValue: fields })
+                        })
+                    })
                     break
                 case 'zset':
-                    for (let i in data) {
-                        if (!search || data[i]['score'].indexOf(search) > -1 || data[i]['value'].indexOf(search) > -1) {
-                            res.push({
-                                key: data[i]['score'],
-                                value: data[i]['value'].length > strlen ? data[i]['value'].substr(0, strlen) : data[i]['value'],
-                                fullValue: data[i]
-                            })
-                        }
-                    }
+                    data.forEach((item) => {
+                        if (!hit(item.score) && !hit(item.value)) return
+                        res.push({ key: item.score, value: clip(item.value), fullValue: item })
+                    })
                     break
                 default:
-                    for (let i = 0; i < data.length; i++) {
-                        if (!search || data[i].indexOf(search) > -1) {
-                            res.push({
-                                value: data[i].length > strlen ? data[i].substr(0, strlen) + '...' : data[i],
-                                fullValue: data[i]
-                            })
-                        }
-                    }
+                    data.forEach((item) => {
+                        if (!hit(item)) return
+                        res.push({ value: clip(item), fullValue: item })
+                    })
             }
-            res = res.slice(offset, offset + size)
             this.$set(this.keyCache, cacheKey, res)
             return res
         },
@@ -2696,9 +2777,14 @@ export default {
             this.currentSelectRowData = {}
             this.invalidateCache(key)
         },
-        // 数据变化后递增版本号, 让该 key 的解析缓存自动失效
+        // 数据变化后递增版本号, 让该 key 的解析缓存自动失效;
+        // 顺手清掉这个 key 的历史缓存, 否则 keyCache 只涨不落
         invalidateCache(key) {
             this.$set(this.searchCacheFlag, key, (this.searchCacheFlag[key] || 0) + 1)
+            const prefix = key + '|'
+            Object.keys(this.keyCache).forEach((cacheKey) => {
+                if (cacheKey.indexOf(prefix) === 0) this.$delete(this.keyCache, cacheKey)
+            })
         },
         getColumns(type) {
             let cols = []
@@ -3033,17 +3119,23 @@ export default {
         },
         clearAll(data) {
             this.$set(data, 'children', [])
+            if (data) {
+                data.count = 0
+                data.title = 'DB' + data.db + ' (0)'
+            }
         },
-        updateDbKeyCount(action) {
+        // 更新 DB 节点上的 key 计数; dbIndex 不传时取当前库
+        updateDbKeyCount(action, dbIndex) {
+            const index = typeof dbIndex === 'number' ? dbIndex : this.currentDbIndex
             for (let i in this.connectionTreeList) {
-                if (this.currentConnectionId === this.connectionTreeList[i].data.id) {
-                    let node = this.connectionTreeList[i].children[this.currentDbIndex]
-                    if (node) {
-                        node.count = action === 'add' ? node.count + 1 : node.count - 1
-                        node.title = 'DB' + this.currentDbIndex + ' (' + node.count + ')'
-                    }
-                    break
+                if (this.currentConnectionId !== this.connectionTreeList[i].data.id) continue
+                const node = this.connectionTreeList[i].children[index]
+                if (node && typeof node.count === 'number') {
+                    node.count = action === 'add' ? node.count + 1 : node.count - 1
+                    if (node.count < 0) node.count = 0
+                    node.title = 'DB' + index + ' (' + node.count + ')'
                 }
+                break
             }
         },
         clickEvent(node) {
@@ -3172,21 +3264,23 @@ export default {
                                                                 this.confirmModalText = '是否要清空 "' + (this.currentConnection || '') + ' / DB(' + data.db + ')" 数据库? 该操作不可撤销。'
                                                                 this.confirmModal = true
                                                                 this.confirmModalEvent = () => {
+                                                                    this.confirmModal = false
                                                                     Api.flushDB({
                                                                         id: data.redis_id,
                                                                         index: data.db
                                                                     }, (res) => {
-                                                                        this.confirmModal = false
                                                                         if (res.status !== 200) {
                                                                             this.$Message.error(res.msg)
-                                                                        } else {
-                                                                            this.clearAll(data)
-                                                                            this.currentConnectionId = data.redis_id
-                                                                            this.currentDbIndex = data.db
-                                                                            this.clearCurrentTabs()
-                                                                            data.count = 0
-                                                                            data.title = 'DB' + data.db + ' (0)'
+                                                                            return
                                                                         }
+                                                                        this.currentConnectionId = data.redis_id
+                                                                        this.currentDbIndex = data.db
+                                                                        this.clearAll(data)
+                                                                        this.clearCurrentTabs()
+                                                                        this.keysList = []
+                                                                        this.currentTotalKeyNum = 0
+                                                                        this.keyCursor = '0'
+                                                                        this.$Message.success(res.msg)
                                                                     })
                                                                 }
                                                             }
