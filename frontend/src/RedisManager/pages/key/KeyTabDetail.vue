@@ -17,6 +17,8 @@
                 <Button size="small" :loading="loading" icon="md-create" @click="$emit('rename', keyName)">重命名</Button>
                 <Button size="small" :loading="loading" icon="md-timer" @click="$emit('ttl', keyName, data)">TTL</Button>
                 <Button size="small" :loading="loading" icon="md-swap" @click="$emit('move', keyName)">Move</Button>
+                <Button size="small" icon="md-download" title="导出这个 key"
+                    @click="$emit('export-key', keyName)">导出</Button>
                 <span class="op-sep"></span>
                 <Button size="small" class="is-danger" :loading="loading" icon="md-trash"
                     @click="$emit('remove-key', keyName)">删除</Button>

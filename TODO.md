@@ -10,3 +10,5 @@
 - [x] 慢命令不再被误判"连接已断开": 连接池探活 + 错误分类 + 失败重试
 - [x] 只读模式在服务端强制(含 CLI 与 websocket), 新增可选 API 令牌
 - [x] key 过滤显示真实匹配总数, "加载更多"进度与命中数一致
+- [x] 导出/导入: key 或整个 DB 导出为可读 JSON, 导入前预览 create/overwrite/skip
+- [x] 导出/导入: Redis 原生 DUMP/RESTORE 载荷(无损迁移)

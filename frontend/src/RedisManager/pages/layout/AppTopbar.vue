@@ -20,6 +20,12 @@
                 <button class="rdm-ghost-btn" @click="$emit('cli')">
                     <Icon type="md-terminal" /> 命令行
                 </button>
+                <button class="rdm-ghost-btn is-divider" @click="$emit('export')">
+                    <Icon type="md-download" /> 导出
+                </button>
+                <button class="rdm-ghost-btn" @click="$emit('import')">
+                    <Icon type="md-cloud-upload" /> 导入
+                </button>
             </template>
         </div>
 
