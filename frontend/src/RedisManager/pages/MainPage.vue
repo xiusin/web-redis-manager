@@ -80,7 +80,7 @@ import PubSubOverlay from './overlays/PubSubOverlay'
 import OverlayPanel from './overlays/OverlayPanel'
 import TransferOverlay from './overlays/TransferOverlay'
 
-import sessionMixin from './mixins/sessionMixin'
+import sessionMixin, { defaultConnectionForm } from './mixins/sessionMixin'
 import pubsubMixin from './mixins/pubsubMixin'
 import exportMixin from './mixins/exportMixin'
 
@@ -131,7 +131,7 @@ export default {
             currentDbIndex: -1,
             currentSelectRowData: {}, // 用于行列选择
             currentHandleNodeData: {}, // 用于基于当前操作数据的节点
-            formItem: { title: '新服务器', ip: '127.0.0.1', port: '6379', auth: '', readonly: false, username: '' },
+            formItem: Object.assign(defaultConnectionForm(), { title: '新服务器', ip: '127.0.0.1' }),
             ttlModal: false,
             ttlValue: { data: {}, key: '' },
             rowValue: { data: {}, key: '', score: 100, newRowKey: '', newRowValue: '' },

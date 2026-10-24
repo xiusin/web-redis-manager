@@ -9,20 +9,37 @@
                 <FormItem label="名称">
                     <Input v-model="connection.form.title" placeholder="连接名称"></Input>
                 </FormItem>
-                <Row :gutter="12">
-                    <Col span="15">
-                    <FormItem label="地址">
-                        <Input v-model="connection.form.ip" placeholder="127.0.0.1">
-                        <span slot="prepend">HOST</span>
-                        </Input>
+                <FormItem label="连接方式">
+                    <RadioGroup v-model="connection.form.mode">
+                        <Radio label="standalone">单机</Radio>
+                        <Radio label="sentinel">哨兵</Radio>
+                    </RadioGroup>
+                </FormItem>
+                <template v-if="connection.form.mode === 'sentinel'">
+                    <FormItem label="主库名">
+                        <Input v-model="connection.form.masterName" placeholder="哨兵 monitor 的 master 名, 如 mymaster"></Input>
                     </FormItem>
-                    </Col>
-                    <Col span="9">
-                    <FormItem label="端口">
-                        <Input v-model="connection.form.port" placeholder="6379"></Input>
+                    <FormItem label="哨兵">
+                        <Input v-model="connection.form.sentinels" type="textarea" :rows="2"
+                               placeholder="10.0.0.1:26379, 10.0.0.2:26379（端口可省略, 默认 26379）"></Input>
                     </FormItem>
-                    </Col>
-                </Row>
+                </template>
+                <template v-else>
+                    <Row :gutter="12">
+                        <Col span="15">
+                        <FormItem label="地址">
+                            <Input v-model="connection.form.ip" placeholder="127.0.0.1">
+                            <span slot="prepend">HOST</span>
+                            </Input>
+                        </FormItem>
+                        </Col>
+                        <Col span="9">
+                        <FormItem label="端口">
+                            <Input v-model="connection.form.port" placeholder="6379"></Input>
+                        </FormItem>
+                        </Col>
+                    </Row>
+                </template>
                 <FormItem label="账号">
                     <Input v-model="connection.form.username" placeholder="可选，Redis &lt; 6.0 不支持"></Input>
                 </FormItem>

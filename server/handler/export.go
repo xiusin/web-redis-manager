@@ -201,7 +201,7 @@ func RedisManagerExportKeys(data RequestData) string {
 	pattern := normalizePattern(str(data["filter"]))
 
 	err := withConn(data, true, func(client redis.Conn) error {
-		doc := newExportDocument(cfg.Ip+":"+cfg.Port, index, pattern)
+		doc := newExportDocument(cfg.sourceLabel(), index, pattern)
 		// 指定了 key 就只导这一个, 不看过滤条件
 		if key != "" {
 			entry, err := dumpKeyData(client, key)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
-	"net"
 	"os"
 	"reflect"
 	"regexp"
@@ -84,24 +83,41 @@ func RedisManagerGetInfo(data RequestData) string {
 }
 
 func RedisManagerConnectionTest(data RequestData) string {
-	config := connection{
-		Ip:       str(data["ip"]),
-		Port:     str(data["port"]),
-		Username: str(data["username"]),
-		Auth:     str(data["auth"]),
-	}
+	config := connectionFromRequest(data)
+	// 测试连接不看名称: 用户往往是先试通再想起名字
+	ThrowIf(config.validate())
 	return JSON(ResponseData{SuccessCode, probeConnection(config), nil})
+}
+
+// connectionFromRequest 从请求参数里取连接配置。
+// 全部走 str() 而不是类型断言: 前端漏传字段时断言会直接 panic,
+// 用户只看到一条空白的失败提示。
+func connectionFromRequest(data RequestData) connection {
+	return connection{
+		Ip:         str(data["ip"]),
+		Port:       str(data["port"]),
+		Username:   str(data["username"]),
+		Auth:       str(data["auth"]),
+		Mode:       str(data["mode"]),
+		Sentinels:  str(data["sentinels"]),
+		MasterName: str(data["masterName"]),
+	}
 }
 
 // probeConnection 真正握一次手: 连不上/密码错/只读从库等情况在保存前就告诉用户,
 // 而不是存下一条永远连不上的配置, 之后每次展开都失败
 func probeConnection(config connection) string {
-	addr := net.JoinHostPort(config.Ip, config.Port)
-	client, err := redis.Dial("tcp", addr,
-		redis.DialConnectTimeout(5*time.Second),
-		redis.DialReadTimeout(5*time.Second),
-		redis.DialWriteTimeout(5*time.Second))
-	ThrowIf(err, "无法连接到 "+addr+": "+errText(err))
+	target := config.Addr()
+	if config.useSentinel() {
+		target = config.sentinelLabel()
+	}
+	// 哨兵模式下 dialRedis 会先问哨兵要主库地址, 再确认连上的是主库
+	client, err := dialRedis(config, []redis.DialOption{
+		redis.DialConnectTimeout(5 * time.Second),
+		redis.DialReadTimeout(5 * time.Second),
+		redis.DialWriteTimeout(5 * time.Second),
+	})
+	ThrowIf(err, "无法连接到 "+target+": "+errText(err))
 	defer client.Close()
 
 	// 先看服务端要不要密码: 配了密码但没传 → 直接提示; 没配密码却传了 → 也不必 AUTH
@@ -130,27 +146,29 @@ func probeConnection(config connection) string {
 
 	_, err = client.Do("PING")
 	ThrowIf(err, "连接不可用: "+errText(err))
+	if config.useSentinel() {
+		// 主从尚未切换完成时哨兵可能仍指向旧地址, 提示里带出实际连到的主库
+		addr, _ := resolveMasterAddr(config)
+		return "连接成功（哨兵 " + config.sentinelLabel() + " → 主库 " + addr + "）"
+	}
 	return "连接成功"
 }
 
 func RedisManagerConfigSave(data RequestData) string {
-	var config connection
-	config.Ip = data["ip"].(string)
-	config.Title = data["title"].(string)
-	config.Port = data["port"].(string)
-	config.Auth = data["auth"].(string)
-	config.Username = data["username"].(string)
-	config.Readonly, _ = strconv.ParseBool(data["readonly"].(string))
+	config := connectionFromRequest(data)
+	config.Title = str(data["title"])
+	config.Readonly, _ = strconv.ParseBool(str(data["readonly"]))
 	totalConnection = totalConnection + 1
 	config.ID = int64(totalConnection)
 	ThrowIf(config.Title == "", "名称不能为空")
+	ThrowIf(config.validate())
 
 	// 保存前先握一次手: 密码错/端口不通的配置不应该被存下来。
 	// 这一步要放在判重之前 —— 否则用户改了密码再保存, 只会看到"已存在相同连接",
 	// 完全不知道真正的原因是密码错了。
 	probeConnection(config)
 	for _, conn := range connectionList {
-		if conn.Ip == config.Ip && conn.Port == config.Port {
+		if conn.identity() == config.identity() {
 			return JSON(ResponseData{FailedCode, "已经存在相同的连接, 名称为: " + conn.Title, nil})
 		}
 	}
@@ -336,21 +354,16 @@ func RedisPubSub(data RequestData) string {
 					}
 				}()
 				// 订阅用自己的连接: 传进来的 client 会被 handler 稍后 Close,
-				// 复用同一条连接会让订阅协程随时读到 "use of closed connection"
-				subConn, err := redis.Dial("tcp", fmt.Sprintf("%s:%s", cfg.Ip, cfg.Port),
-					redis.DialConnectTimeout(5*time.Second))
+				// 复用同一条连接会让订阅协程随时读到 "use of closed connection"。
+				// 哨兵模式下同样要问哨兵要主库地址, 否则切换后订阅会静默断掉。
+				subConn, err := safeDial(cfg, []redis.DialOption{
+					redis.DialConnectTimeout(5 * time.Second),
+				})
 				if err != nil {
 					logger.Warning("pubsub dial failed: ", err)
 					return
 				}
 				defer subConn.Close()
-				if cfg.Auth != "" {
-					if cfg.Username != "" {
-						_, _ = subConn.Do("AUTH", cfg.Username, cfg.Auth)
-					} else {
-						_, _ = subConn.Do("AUTH", cfg.Auth)
-					}
-				}
 				pubsub := redis.PubSubConn{Conn: subConn}
 				if err := pubsub.PSubscribe("*"); err != nil {
 					logger.Warning("psubscribe failed: ", err)
@@ -443,6 +456,18 @@ func RedisManagerCommand(data RequestData) string {
 		return JSON(ResponseData{SuccessCode, SuccessMsg, "(error) " + err.Error()})
 	}
 	val, err := conn.Do(cmdName, args...)
+	if err != nil && isConnLevelError(err) {
+		// 连接级错误(主从切换、连接被踢、超时)只丢连接重连重试一次。
+		// 不重试的话, 哨兵刚完成切换的那几秒里, CLI 会把 "connection refused"
+		// 直接抛给用户, 而下一条命令又莫名其妙好了 —— 看起来像服务端抽风。
+		// 重试前先丢掉旧连接(也就丢掉了缓存的主库地址), 让哨兵重新指路。
+		_ = conn.Close()
+		delete(cliClients.conns, id)
+		dropRedisPool(data)
+		conn, _ = getRedisClient(data, false, false)
+		cliClients.conns[id] = conn
+		val, err = conn.Do(cmdName, args...)
+	}
 	if err != nil {
 		return JSON(ResponseData{SuccessCode, SuccessMsg, fmt.Sprintf("(error) %s", err)})
 	}
@@ -586,6 +611,38 @@ func RedisManagerRemoveConnection(data RequestData) string {
 }
 
 var redisPools = map[int64]*redis.Pool{}
+var redisPoolsMu sync.Mutex
+
+// dropRedisPool 关闭并移除某个连接的池子。
+// 主要用在重试路径上: 池子的 Dial 闭包捕获了建池时的连接配置,
+// 拓扑变了(哨兵切主)之后必须重建, 否则重试还是往旧地址拨。
+func dropRedisPool(data RequestData) {
+	// GetServerCfg 找不到连接时是抛 panic 而不是返回 error, 这里必须挡住:
+	// 重试路径不该因为"连接已被删掉"而把整条请求搞崩
+	var config connection
+	if guarded := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("recovered: %v", r)
+			}
+		}()
+		config, err = GetServerCfg(data)
+		return err
+	}; guarded() != nil {
+		return
+	}
+	redisPoolsMu.Lock()
+	pool, ok := redisPools[config.ID]
+	delete(redisPools, config.ID)
+	redisPoolsMu.Unlock()
+	if ok && pool != nil {
+		_ = pool.Close()
+	}
+	if config.useSentinel() {
+		// 池子没了, 主库地址缓存也一并丢掉, 让下一次建连重新问哨兵
+		forgetSentinelRoute(config)
+	}
+}
 
 func GetServerCfg(data RequestData) (connection, error) {
 	var config = connection{}
@@ -615,25 +672,18 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 			Dial: func() (conn redis.Conn, err error) {
 				// 建连失败必须返回 error: 用 ThrowIf 抛 panic 会被池子当成"建连成功但连接为空",
 				// 后续每次取连接都拿到坏连接, 节点就一直卡在 loading
-				conn, err = redis.Dial("tcp", config.Ip+":"+config.Port,
+				//
+				// dialRedis 内部处理了单机/哨兵的差别: 哨兵模式下每次建连都拿缓存的主库地址,
+				// 连不上就重新问哨兵 —— 主从切换后不需要重启服务
+				conn, err = safeDial(config, []redis.DialOption{
 					redis.DialConnectTimeout(dialConnectTimeout),
 					// 读超时按慢命令留余量(KEEYS/SORT/大 SCAN 都可能很慢),
 					// 单次超时由 withConn 丢弃并重建连接, 不再当成"服务器断了"
 					redis.DialReadTimeout(commandReadTimeout),
-					redis.DialWriteTimeout(dialWriteTimeout))
+					redis.DialWriteTimeout(dialWriteTimeout),
+				})
 				if err != nil {
 					return nil, err
-				}
-				if config.Auth != "" {
-					if config.Username != "" {
-						_, err = conn.Do("AUTH", config.Username, config.Auth)
-					} else {
-						_, err = conn.Do("AUTH", config.Auth)
-					}
-					if err != nil {
-						_ = conn.Close()
-						return nil, err
-					}
 				}
 				_, _ = conn.Do("CLIENT", "SETNAME", fmt.Sprintf("RDM:(%d):CLIENT(%d)", config.ID, rand.Intn(19999)))
 				return conn, nil
@@ -654,6 +704,13 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 				return nil
 			},
 			MaxIdle: 3, MaxActive: 0, IdleTimeout: time.Minute * 10, Wait: true,
+		}
+		// 哨兵模式不缓存连接: 池里的空闲连接指向的是"上一次的主库",
+		// 主从切换之后它们还在, 借出来照样能用但写不进去(READONLY)。
+		// 每次现连虽然多一次握手, 换来的是写操作一定落在当前主库上。
+		if config.useSentinel() {
+			pool.MaxIdle = 0
+			pool.IdleTimeout = time.Second
 		}
 		redisPools[config.ID] = pool
 	}

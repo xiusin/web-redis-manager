@@ -42,8 +42,16 @@ func discardConn(c redis.Conn) {
 //   - 连接级错误(超时/协议错/连接已关): 连接已脏, 必须重建后重试;
 //   - 命令级错误(WRONGTYPE、参数错等): 连接是好的, 原样返回给调用方展示。
 func withConn(data RequestData, selectIndex bool, fn func(redis.Conn) error) error {
+	// 重试时必须先把池子丢掉。哨兵模式下主从切换后, 池里 Dial 闭包用的还是
+	// 旧的主库地址, 只丢连接不清池子, 重试会再次拨向已被关掉的旧主库 ——
+	// 用户看到的就是"第一笔失败、第二笔好了"。
+	//
+	// 这里把池子放进循环, 保证每次重试都拿到一个"按当前拓扑重建"的池。
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
+		if attempt > 0 {
+			dropRedisPool(data)
+		}
 		conn, _ := getRedisClient(data, selectIndex, false)
 		err := fn(conn)
 		if err == nil {
