@@ -2,7 +2,9 @@ package handler
 
 import (
 	"errors"
+	"net"
 	"reflect"
+	"strings"
 )
 
 type ResponseData struct {
@@ -10,6 +12,15 @@ type ResponseData struct {
 	Msg    string      `json:"msg"`
 	Data   interface{} `json:"data"`
 }
+
+// 连接拓扑。空值等同 standalone, 老配置文件里没有这个字段也能正常读。
+const (
+	connectionModeStandalone = "standalone"
+	connectionModeSentinel   = "sentinel"
+)
+
+// defaultSentinelPort 哨兵默认端口, 用户漏填端口时补上
+const defaultSentinelPort = "26379"
 
 type connection struct {
 	ID       int64  `json:"id"`
@@ -19,6 +30,28 @@ type connection struct {
 	Auth     string `json:"auth"`
 	Username string `json:"username"`
 	Readonly bool   `json:"readonly,omitempty"`
+	// Mode 连接模式: standalone(默认) / sentinel
+	Mode string `json:"mode,omitempty"`
+	// Sentinels 哨兵地址列表, 逗号或分号分隔, 端口可省略
+	Sentinels string `json:"sentinels,omitempty"`
+	// MasterName 哨兵监听的主库名; 为空时回落用 Ip, 兼容"只填了主库名"的写法
+	MasterName string `json:"masterName,omitempty"`
+}
+
+// Addr 直连地址。哨兵模式下这个地址只是初始的"主库名"载体, 不参与建连。
+func (c connection) Addr() string {
+	host := strings.TrimSpace(c.Ip)
+	port := strings.TrimSpace(c.Port)
+	if port == "" {
+		port = "6379"
+	}
+	if strings.Contains(host, ":") {
+		// 已经是 host:port 的写法就不再拼端口, 否则会变成 a:6379:6379
+		if _, _, err := net.SplitHostPort(host); err == nil {
+			return host
+		}
+	}
+	return net.JoinHostPort(host, port)
 }
 
 type RequestData map[string]interface{}

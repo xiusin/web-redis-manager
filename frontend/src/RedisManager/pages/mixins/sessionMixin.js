@@ -2,6 +2,22 @@
 // 这里只放读写这些数据的逻辑, 不掺 UI
 import Api from '../../api'
 
+// 连接表单的初始值。mode/masterName/sentinels 是哨兵模式加的字段,
+// 单机模式下隐藏但保留, 切回来时填过的内容不会丢。
+export function defaultConnectionForm() {
+    return {
+        title: '',
+        mode: 'standalone',
+        ip: '',
+        port: '6379',
+        masterName: '',
+        sentinels: '',
+        auth: '',
+        readonly: false,
+        username: ''
+    }
+}
+
 export default {
     methods: {
     // ---- 连接与 DB 树 ----
@@ -80,6 +96,11 @@ export default {
             this.$Message.error('请填写服务器名称')
             return
         }
+        // 前端先拦一道: 参数缺了就不必等服务端超时再报错
+        if (this.formItem.mode === 'sentinel' && this.formItem.sentinels.trim() === '') {
+            this.$Message.error('请填写至少一个哨兵地址')
+            return
+        }
         this.modal_loading = true
         Api.connectionSave(this.formItem, (res) => {
             this.modal_loading = false
@@ -87,7 +108,7 @@ export default {
                 this.$Message.error(res.msg)
                 return
             }
-            this.formItem = { title: '', ip: '', port: '6379', auth: '', readonly: false, username: '' }
+            this.formItem = defaultConnectionForm()
             this.$Message.success(res.msg)
             this.connectionModal = false
             this.connectionTreeList.push({

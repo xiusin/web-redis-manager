@@ -12,3 +12,4 @@
 - [x] key 过滤显示真实匹配总数, "加载更多"进度与命中数一致
 - [x] 导出/导入: key 或整个 DB 导出为可读 JSON, 导入前预览 create/overwrite/skip
 - [x] 导出/导入: Redis 原生 DUMP/RESTORE 载荷(无损迁移)
+- [x] 哨兵(Sentinel)支持: 主从名 + 多哨兵地址, 主从切换后自动重寻主库
