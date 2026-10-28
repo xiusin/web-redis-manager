@@ -132,7 +132,8 @@
 .rdm-charts {
     display: grid;
     // auto-fit + minmax 在只有一两张卡时会把它们拉得很宽, 这里用固定列宽上限兜住
-    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    // less 会把 min() 当数学函数求值, 用 ~"" 转义成原生 CSS
+    grid-template-columns: repeat(auto-fit, minmax(~"min(320px, 100%)", 1fr));
     gap: 10px;
 
     &__item {
