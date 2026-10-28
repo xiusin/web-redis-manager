@@ -1,0 +1,219 @@
+.rdm-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+
+    .ivu-tabs {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .ivu-tabs-bar {
+        margin-bottom: 10px;
+        border-bottom: 1px solid @line;
+    }
+
+    .ivu-tabs-nav-container {
+        height: 34px;
+    }
+
+    .ivu-tabs-tab {
+        height: 34px;
+        padding: 0 12px;
+        color: @ink-400;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .ivu-tabs-tab-active,
+    .ivu-tabs-tab-active:hover {
+        color: @brand;
+        font-weight: 600;
+    }
+
+    .ivu-tabs-ink-bar {
+        height: 2px;
+        background: @brand;
+    }
+
+    .ivu-tabs-content {
+        flex: 1;
+        min-height: 0;
+    }
+
+    .ivu-tabs-tabpane {
+        height: 100%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    &__scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 2px;
+    }
+}
+
+.rdm-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+
+    @media (max-width: 1180px) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .metric {
+        padding: 11px 13px;
+        border: 1px solid @line;
+        border-radius: @radius;
+        background: @surface;
+        box-shadow: @shadow-xs;
+        transition: box-shadow 0.15s ease, transform 0.15s ease;
+
+        &:hover {
+            box-shadow: @shadow-sm;
+            transform: translateY(-1px);
+        }
+
+        .metric-label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 6px;
+            color: @ink-400;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+
+            .ivu-icon {
+                color: @ink-300;
+                font-size: 13px;
+            }
+        }
+
+        .metric-value {
+            min-height: 22px;
+            color: @ink-900;
+            font-family: @font-mono;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+
+            // 数据未就绪时不要显示成"坏了", 用弱化色占位
+            &.is-pending {
+                color: @ink-200;
+                font-weight: 500;
+            }
+        }
+
+        .metric-sub {
+            margin-top: 3px;
+            color: @ink-300;
+            font-size: 10px;
+            line-height: 1.5;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+.rdm-charts {
+    display: grid;
+    // auto-fit + minmax 在只有一两张卡时会把它们拉得很宽, 这里用固定列宽上限兜住
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    gap: 10px;
+
+    &__item {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+
+        > * {
+            flex: 1;
+            min-height: 0;
+        }
+
+        &.is-wide {
+            grid-column: 1 / -1;
+        }
+    }
+}
+
+.rdm-toolbar-inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    .spacer {
+        flex: 1;
+    }
+
+    .hint {
+        color: @ink-300;
+        font-size: 11px;
+    }
+}
+
+.rdm-info-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid @line;
+    border-radius: @radius;
+    background: @surface;
+    box-shadow: @shadow-xs;
+    overflow: hidden;
+
+    .ivu-table-wrapper {
+        flex: 1;
+        min-height: 0;
+        border: none;
+    }
+}
+
+.serverInfo {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+
+    .ivu-collapse {
+        border: 1px solid @line;
+        border-radius: @radius;
+        background: @surface;
+        box-shadow: @shadow-xs;
+        overflow: hidden;
+    }
+
+    .ivu-collapse-header {
+        color: @ink-600;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .ivu-collapse-content {
+        background: @surface;
+    }
+
+    pre {
+        margin: 0;
+        color: @ink-500;
+        font-family: @font-mono;
+        font-size: 12px;
+        line-height: 1.8;
+        user-select: text;
+    }
+}

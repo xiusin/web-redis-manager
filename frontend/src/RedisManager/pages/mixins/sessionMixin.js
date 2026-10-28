@@ -261,6 +261,13 @@ export default {
         }
     },
     loadDbList(item, callback) {
+        // 连接配置(只读标记 / 拓扑模式)跟 DB 列表一起问: 一次展开只发两个请求,
+        // 服务监控里的 Kill / 改配按钮要靠这个标记决定是否置灰
+        Api.connectionServer({ id: item.data.id, action: 'flags' }, (flags) => {
+            const config = (flags && flags.status === 200 && flags.data) || {}
+            this.connectionFlags = Object.assign({}, this.connectionFlags, { [item.data.id]: config })
+            this.currentReadonly = !!config.readonly
+        })
         Api.connectionServer({ id: item.data.id, action: item.action }, (res) => {
             if (!res || res.status !== 200) {
                 this.abortLoad(item, callback, (res && res.msg) || '连接失败, 请检查服务是否可用')

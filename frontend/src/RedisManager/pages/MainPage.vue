@@ -43,7 +43,7 @@
                 <OverlayPanel v-if="currentConnectionId !== '' && infoModal" title="服务监控" icon="md-pulse"
                     :desc="currentConnection" @close="infoModal = false">
                     <info-tabs ref="infoTabs" :current-connection-id.sync="currentConnectionId"
-                        :current-connection-index="currentDbIndex" />
+                        :current-connection-index="currentDbIndex" :read-only="currentReadonly" />
                 </OverlayPanel>
             </KeyWorkspace>
         </div>
@@ -130,6 +130,8 @@ export default {
             currentTitle: '',
             currentDbIndex: -1,
             currentSelectRowData: {}, // 用于行列选择
+            currentReadonly: false, // 当前连接是否只读, 由服务端配置决定
+            connectionFlags: {}, // 每条连接的配置快照(id -> { readonly, mode })
             currentHandleNodeData: {}, // 用于基于当前操作数据的节点
             formItem: Object.assign(defaultConnectionForm(), { title: '新服务器', ip: '127.0.0.1' }),
             ttlModal: false,

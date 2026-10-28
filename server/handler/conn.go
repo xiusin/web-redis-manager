@@ -81,6 +81,8 @@ func isConnLevelError(err error) bool {
 		// 服务端返回的命令错误(-ERR/-WRONGTYPE/...), 连接还是好的
 		return false
 	}
+	// 走到这里的都是连接级错误: 网络超时/EOF/连接已关, 连接已脏, 必须重建。
+	// 上面两处只负责把 redis.Error(命令错误) 和 redis.ErrNil 放行出去。
 	return true
 }
 

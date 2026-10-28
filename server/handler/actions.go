@@ -1297,6 +1297,72 @@ func serverActionError(prefix string, err error) string {
 	return prefix + ": " + msg
 }
 
+// dbKeyCounts 取每个 DB 的 key 数量。
+//
+// 老实现逐个 SELECT + DBSIZE: 16 个库就是 32 次往返, 展开一个连接要等一两秒,
+// 远程实例更慢。这里改成先问 databases 配置, 再用一次 INFO Keyspace 拿所有
+// 非空库的数量; 只有 INFO 不可用(部分托管实例禁用/裁剪命令)时才退回逐个 DBSIZE。
+func dbKeyCounts(client redis.Conn) []int {
+	dbCount := 16
+	if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
+		if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 && n <= 4096 {
+			dbCount = n
+		}
+	}
+	counts := make([]int, dbCount)
+	if info, err := redis.String(client.Do("INFO", "Keyspace")); err == nil {
+		for _, line := range strings.Split(info, "\n") {
+			line = strings.TrimSpace(line)
+			if !strings.HasPrefix(line, "db") {
+				continue
+			}
+			name, rest, ok := strings.Cut(line, ":")
+			if !ok {
+				continue
+			}
+			index, err := strconv.Atoi(strings.TrimPrefix(name, "db"))
+			if err != nil || index < 0 || index >= dbCount {
+				continue
+			}
+			for _, field := range strings.Split(rest, ",") {
+				value, ok := strings.CutPrefix(field, "keys=")
+				if !ok {
+					continue
+				}
+				if n, err := strconv.Atoi(value); err == nil {
+					counts[index] = n
+				}
+			}
+		}
+		return counts
+	}
+	for i := 0; i < dbCount; i++ {
+		// SELECT 失败才说明连接真的不可用; 之前直接 break 返回 200 + 空列表,
+		// 前端会当成"连上了但一个库都没有"
+		if _, err := client.Do("SELECT", i); err != nil {
+			return counts
+		}
+		total, err := redis.Int(client.Do("DBSIZE"))
+		if err != nil {
+			return counts
+		}
+		counts[i] = total
+	}
+	// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
+	_, _ = client.Do("SELECT", 0)
+	return counts
+}
+
+// connFlags 只读一次连接配置, 不碰 Redis
+func connFlags(data RequestData) map[string]interface{} {
+	cfg, err := GetServerCfg(data)
+	return map[string]interface{}{
+		"readonly":   err == nil && cfg.Readonly,
+		"mode":       cfg.Mode,
+		"masterName": cfg.MasterName,
+	}
+}
+
 // RedisManagerConnectionServer 处理 DB 列表 / 切换 DB / 读取 key 内容。
 // 统一走 withConn: 连接级错误(超时、连接被重置)会丢弃连接并重试一次,
 // 不再把一次超时变成"连接已断开"、让前端把节点收起。
@@ -1324,29 +1390,11 @@ func RedisManagerConnectionServer(data RequestData) string {
 			result = JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size, newContentMatcher(data), data)})
 			return nil
 		case "dblist":
-			// 先向服务端确认库数量: 默认 16, 可通过 databases 配置扩展
-			dbCount := 16
-			if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
-				if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 {
-					dbCount = n
-				}
-			}
-			var dbs []int
-			for i := 0; i < dbCount; i++ {
-				// SELECT 失败才说明连接真的不可用; 之前直接 break 返回 200 + 空列表,
-				// 前端会当成"连上了但一个库都没有"
-				if _, err := client.Do("SELECT", i); err != nil {
-					return err
-				}
-				total, err := redis.Int(client.Do("DBSIZE"))
-				if err != nil {
-					return err
-				}
-				dbs = append(dbs, total)
-			}
-			// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
-			_, _ = client.Do("SELECT", 0)
-			result = JSON(ResponseData{SuccessCode, "连接数据库成功", dbs})
+			result = JSON(ResponseData{SuccessCode, "连接数据库成功", dbKeyCounts(client)})
+			return nil
+		case "flags":
+			// 连接除了建连之外不发任何命令: 前端靠它拿到只读标记
+			result = JSON(ResponseData{SuccessCode, "连接配置读取成功", connFlags(data)})
 			return nil
 		case "select_db":
 			result = selectDBPage(client, data)
