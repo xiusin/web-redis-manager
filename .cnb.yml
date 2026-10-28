@@ -1,0 +1,49 @@
+# Web Redis Manager 流水线
+# 前端 frontend: Vue2 + webpack2，依赖用 npm 安装
+# 后端 server: Go，前端产物输出到 server/resources/app，再由 go:embed 打进二进制
+
+# PR 校验：前端能构建 + 后端能编译跑测试
+"(main|develop)":
+  pull_request:
+    - name: pr-check
+      runner:
+        cpus: 4
+      stages:
+        - name: frontend-build
+          image: node:22
+          script:
+            - cd frontend
+            - npm install --no-audit --no-fund --legacy-peer-deps --ignore-scripts
+            - npm run build
+        - name: server-test
+          image: golang:1.24
+          script:
+            - cd server
+            # go:embed 要求 resources 目录存在，前端产物已在上一阶段生成
+            - mkdir -p resources/app
+            - go vet ./...
+            - go test ./...
+
+# 主分支构建：产出 Linux / Windows 两个二进制
+main:
+  push:
+    - name: build
+      runner:
+        cpus: 4
+      stages:
+        - name: frontend-build
+          image: node:22
+          script:
+            - cd frontend
+            - npm install --no-audit --no-fund --legacy-peer-deps --ignore-scripts
+            - npm run build
+        - name: server-build
+          image: golang:1.24
+          script:
+            - cd server
+            - mkdir -p ../dist
+            - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/rdm-linux-amd64 .
+            - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o ../dist/rdm-windows-amd64.exe .
+        - name: list-artifacts
+          image: alpine:3.20
+          script: ls -lh dist
