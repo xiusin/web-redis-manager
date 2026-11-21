@@ -1,6 +1,7 @@
 // 会话数据卷: key 列表 / 标签页 / 连接树 的生命周期跨组件, 统一由 MainPage 持有,
 // 这里只放读写这些数据的逻辑, 不掺 UI
 import Api from '../../api'
+import { broomSvg } from '../utils/icons'
 
 // 连接表单的初始值。mode/masterName/sentinels 是哨兵模式加的字段,
 // 单机模式下隐藏但保留, 切回来时填过的内容不会丢。
@@ -32,6 +33,7 @@ export default {
                 title: item.title,
                 expand: false,
                 loading: false,
+                state: 'idle', // idle / connecting / online / error
                 action: 'dblist',
                 data: item,
                 render: this.connectionRenderFunc,
@@ -41,7 +43,22 @@ export default {
     },
     connectionRenderFunc(h, { root, node, data }) {
         return h('span', { class: 'node-row' }, [
-            h('span', { class: 'node-label' }, [
+            h('span', {
+                class: 'node-label',
+                on: {
+                    click: (event) => {
+                        // 点连接名和点箭头等价: 收起展开、首次点击即发起连接
+                        if (data.state === 'connecting') return
+                        const row = event.currentTarget.closest('li')
+                        const arrow = row && row.querySelector('.ivu-tree-arrow')
+                        if (arrow) arrow.click()
+                    }
+                }
+            }, [
+                h('span', {
+                    class: ['node-status', 'is-' + (data.state || 'idle')],
+                    attrs: { title: this.connectionStateText(data.state) }
+                }),
                 h('Icon', { props: { type: 'md-server' } }),
                 h('span', { attrs: { title: data.title } }, data.title)
             ]),
@@ -60,6 +77,10 @@ export default {
             ])
         ])
     },
+    connectionStateText(state) {
+        const text = { connecting: '连接中', online: '已连接', error: '连接失败' }
+        return text[state] || '未连接'
+    },
     disconnectConnection(data) {
         if (data.children.length === 0) {
             this.$Message.error('连接未开启或已关闭')
@@ -67,12 +88,19 @@ export default {
         }
         this.$confirm('是否要断开数据库连接?', () => {
             data.expand = false
+            this.$set(data, 'state', 'idle')
             this.currentConnectionId = ''
             this.currentConnection = ''
             this.currentDbNode = null
             this.keyFilter = ''
             this.keysList = []
-            this.clearAll(data)
+            this.currentTotalKeyNum = 0
+            this.keyCursor = '0'
+            this.activeKeyIndex = -1
+            // 这里只清 DB 子节点; clearAll 会写 DBxx 标题, 不能作用在连接节点上
+            this.$set(data, 'children', [])
+            this.$Message.destroy()
+            this.$Message.info('已断开连接: ' + data.title)
         })
     },
     removeConnection(data, node) {
@@ -82,12 +110,35 @@ export default {
                     this.$Message.error(res.msg)
                     return
                 }
+                const id = data.data.id
                 const index = this.connectionTreeList.findIndex((item) => item.nodeKey === node.nodeKey)
-                if (index > -1) {
+                if (index > -1) this.connectionTreeList.splice(index, 1)
+                this.$delete(this.connectionDbNums, id)
+                this.$delete(this.connectionFlags, id)
+                // 删的不是当前连接时, 不要顺手把当前上下文也清掉
+                if (String(this.currentConnectionId) === String(id)) {
                     this.currentConnectionId = ''
                     this.currentConnection = ''
-                    this.connectionTreeList.splice(index, 1)
+                    this.currentDbIndex = -1
+                    this.currentDbNode = null
+                    this.currentReadonly = false
+                    this.keyFilter = ''
+                    this.keysList = []
+                    this.currentTotalKeyNum = 0
+                    this.keyCursor = '0'
+                    this.activeKeyIndex = -1
+                    this.currentKey = ''
+                    this.currentSelectRowData = {}
+                    this.pubsubModal = false
+                    this.infoModal = false
+                    this.transferVisible = false
+                    this.pubsubSubscribedId = ''
                 }
+                // 该连接下的 key 标签页一并清掉(即使删的不是当前连接)
+                Object.keys(this.tabs).forEach((tabKey) => {
+                    if (tabKey.indexOf(String(id) + '-') === 0) this.$delete(this.tabs, tabKey)
+                })
+                this.$Message.success('已删除连接: ' + data.title)
             })
         })
     },
@@ -111,14 +162,20 @@ export default {
             this.formItem = defaultConnectionForm()
             this.$Message.success(res.msg)
             this.connectionModal = false
-            this.connectionTreeList.push({
+            const node = {
                 title: res.data.title,
                 expand: false,
                 loading: false,
+                state: 'idle',
                 action: 'dblist',
                 data: res.data,
                 render: this.connectionRenderFunc,
                 children: []
+            }
+            this.connectionTreeList.push(node)
+            // 按钮写着"保存并连接", 就不要只保存: 自动展开触发第一次连接
+            this.$nextTick(() => {
+                if (this.$refs.sidebar) this.$refs.sidebar.expandNode(node)
             })
         })
     },
@@ -248,7 +305,12 @@ export default {
     // 展开失败的统一收尾: iView 的 Tree 只有在 callback 里才收起 loading,
     // 不回调就会永远转圈, 用户以为界面卡死
     abortLoad(item, callback, msg) {
-        if (msg) this.$Message.error(msg)
+        if (item.action === 'dblist') {
+            this.$set(item, 'state', 'error')
+            if (msg) this.$Message.error(msg.indexOf('连接失败') === 0 ? msg : '连接失败: ' + msg)
+        } else if (msg) {
+            this.$Message.error(msg)
+        }
         item.expand = false
         item.loading = false
         callback([])
@@ -261,6 +323,7 @@ export default {
         }
     },
     loadDbList(item, callback) {
+        this.$set(item, 'state', 'connecting')
         // 连接配置(只读标记 / 拓扑模式)跟 DB 列表一起问: 一次展开只发两个请求,
         // 服务监控里的 Kill / 改配按钮要靠这个标记决定是否置灰
         Api.connectionServer({ id: item.data.id, action: 'flags' }, (flags) => {
@@ -274,6 +337,7 @@ export default {
                 return
             }
             item.loading = false
+            this.$set(item, 'state', 'online')
             this.currentConnectionId = item.data.id
             this.currentConnection = item.data.title
             const list = res.data || []
@@ -288,6 +352,7 @@ export default {
                 render: this.dbRenderFunc
             }))
             callback(data)
+            this.$Message.success('已连接「' + item.data.title + '」，共 ' + list.length + ' 个 DB')
         })
     },
     loadDbKeys(item, callback) {
@@ -336,15 +401,20 @@ export default {
             callback(data)
         })
     },
-    // DB 节点的自定义渲染: 点击标题切库, hover 出现 添加/清空 按钮
+    // DB 节点的自定义渲染: 点击标题切库, hover 出现 添加/清空/更多 按钮
     dbRenderFunc(h, { root, node, data }) {
-        return h('span', { class: 'node-row' }, [
-            h('span', { class: 'node-label' }, [
+        return h('span', {
+            class: 'node-row',
+            // 右键整行打开完整 DB 菜单; 按钮上的点击也能打开同一菜单
+            on: { contextmenu: (event) => this.openDbContextMenu(event, { root, node, data }) }
+        }, [
+            h('span', {
+                class: 'node-label',
+                // 整个 DB 名称区域都可点, 不用精确点到文字
+                on: { click: () => this.clickEvent(node) }
+            }, [
                 h('Icon', { props: { type: 'md-albums' } }),
-                h('span', {
-                    attrs: { title: data.title },
-                    on: { click: () => this.clickEvent(node) }
-                }, data.title)
+                h('span', { attrs: { title: data.title } }, data.title)
             ]),
             h('span', { class: 'node-actions' }, [
                 h('Button', {
@@ -355,11 +425,103 @@ export default {
                 h('Button', {
                     attrs: { title: '清空数据库' },
                     class: 'danger',
-                    props: Object.assign({}, this.buttonProps, { icon: 'md-trash' }),
+                    props: Object.assign({}, this.buttonProps),
                     on: { click: () => this.flushDb(data) }
+                }, [
+                    h('span', { class: 'rdm-broom', domProps: { innerHTML: broomSvg } })
+                ]),
+                h('Button', {
+                    attrs: { title: '更多操作' },
+                    props: Object.assign({}, this.buttonProps, { icon: 'md-more' }),
+                    on: { click: (event) => this.openDbContextMenu(event, { root, node, data }) }
                 })
             ])
         ])
+    },
+    // 打开 DB 菜单。右键用光标位置, 点击"更多"则贴着按钮下沿弹出
+    openDbContextMenu(event, payload) {
+        if (!event || !payload || !payload.data) return
+        event.preventDefault()
+        event.stopPropagation()
+        const data = payload.data
+        const conn = this.connectionTreeList.find((item) => item.data.id === data.redis_id)
+        const flags = this.connectionFlags[data.redis_id]
+        let x = event.clientX
+        let y = event.clientY
+        if (event.type !== 'contextmenu' && event.currentTarget && event.currentTarget.getBoundingClientRect) {
+            const rect = event.currentTarget.getBoundingClientRect()
+            x = rect.left
+            y = rect.bottom + 4
+        }
+        this.dbMenu = {
+            visible: true,
+            x: x || 0,
+            y: y || 0,
+            data: data,
+            node: payload.node,
+            root: payload.root,
+            connection: conn ? conn.data.title : (this.currentConnection || ''),
+            readonly: flags ? !!flags.readonly : (this.currentConnectionId === data.redis_id ? this.currentReadonly : false)
+        }
+    },
+    closeDbContextMenu() {
+        this.dbMenu = Object.assign({}, this.dbMenu, { visible: false })
+    },
+    // 把当前上下文切到目标 DB, 菜单里的导出/导入/清空才不会作用在上一个库
+    activateDbContext(data) {
+        const conn = this.connectionTreeList.find((item) => item.data.id === data.redis_id)
+        this.currentConnectionId = data.redis_id
+        this.currentDbIndex = data.db
+        if (conn) this.currentConnection = conn.data.title
+        const flags = this.connectionFlags[data.redis_id] || {}
+        this.currentReadonly = !!flags.readonly
+    },
+    onDbMenuSelect(action) {
+        const menu = this.dbMenu
+        this.closeDbContextMenu()
+        if (!menu.data || !menu.node) return
+        const data = menu.data
+        const node = menu.node
+        const writeActions = ['add', 'import', 'flush']
+        if (menu.readonly && writeActions.indexOf(action) > -1) {
+            this.$Message.error('当前连接为只读模式, 不能执行写操作')
+            return
+        }
+        switch (action) {
+            case 'open':
+                this.activateDbContext(data)
+                this.clickEvent(node)
+                break
+            case 'refresh':
+                this.activateDbContext(data)
+                this.currentDbNode = node
+                this.reloadKeys()
+                break
+            case 'add':
+                this.activateDbContext(data)
+                this.clickEvent(node)
+                this.showAddKey(data, { root: menu.root, node, data })
+                break
+            case 'export':
+                this.activateDbContext(data)
+                this.clickEvent(node)
+                this.openExportPanel('')
+                this.transferFilter = ''
+                break
+            case 'import':
+                this.activateDbContext(data)
+                this.clickEvent(node)
+                this.openImportPanel()
+                break
+            case 'copy':
+                // $copyText 内部已按成功/失败给出提示, 这里不重复弹
+                this.$copyText('DB' + data.db)
+                break
+            case 'flush':
+                this.activateDbContext(data)
+                this.flushDb(data)
+                break
+        }
     },
     showAddKey(data, handleData) {
         this.newValue.db = data.db
@@ -517,6 +679,10 @@ export default {
         this.$delete(tab.keys, key)
         if (this.currentKey === key) {
             this.currentKey = Object.keys(tab.keys)[0] || ''
+            // 最后一个 key 关闭后回到默认的服务监控面板
+            if (this.currentKey === '' && !this.pubsubModal && !this.transferVisible) {
+                this.infoModal = true
+            }
         }
     },
     clearCurrentTabs() {
@@ -663,8 +829,14 @@ export default {
         })
     },
     getRowData(data, index, key, tabData) {
-        let fullValue = typeof data.fullValue === 'object' ? data.fullValue.value : data.fullValue
-        fullValue = Array.isArray(data.fullValue) ? data.fullValue.join('\n') : data.fullValue
+        // zset 的 fullValue 是 {value, score}, stream 是字段数组;
+        // 先归一化成编辑器能直接用的字符串, 不能再用 data.fullValue 覆盖回去
+        let fullValue = data.fullValue
+        if (Array.isArray(fullValue)) {
+            fullValue = fullValue.join('\n')
+        } else if (fullValue && typeof fullValue === 'object') {
+            fullValue = fullValue.value
+        }
         // 选中行不能按下标记: 翻页/检索后下标对应的已经是另一条数据,
         // 删除和修改就会作用到看不见的那一行上
         this.currentSelectRowData = {

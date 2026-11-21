@@ -12,6 +12,7 @@ rdm-connections.json
 server/data.db
 server/resources/app/
 server/resources/dist/
+dist/
 bind_*.go
 windows.syso
 /server/error.log

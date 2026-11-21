@@ -19,7 +19,7 @@
             </div>
             <span class="spacer"></span>
             <Input :value="keyword" size="small" placeholder="按命令过滤" clearable style="width: 200px"
-                @on-change="(val) => $emit('update:keyword', val)" />
+                @input="(val) => $emit('update:keyword', val)" />
         </div>
 
         <div class="rdm-slowlog__body">
@@ -49,9 +49,10 @@ export default {
     data() {
         return {
             columns: [
-                { title: '执行时间', key: 'time', width: 150 },
-                { title: '耗时(ms)', key: 'used_time_ms', width: 100, sortable: true },
-                { title: '命令', key: 'command', ellipsis: true }
+                // 19 位时间戳在 small 表格里 150px 放不下, 会折成两行
+                { title: '执行时间', key: 'time', width: 178, className: 'rdm-slowlog-time' },
+                { title: '耗时(ms)', key: 'used_time_ms', width: 100, sortable: true, align: 'right', className: 'rdm-slowlog-duration' },
+                { title: '命令', key: 'command', ellipsis: true, className: 'rdm-slowlog-command' }
             ]
         }
     },
@@ -149,6 +150,27 @@ export default {
         background: @surface;
         overflow: hidden;
         min-height: 0;
+
+        // 时间/耗时/命令用等宽字体, 数字列右对齐, 比默认表格更像运维面板
+        .rdm-slowlog-time .ivu-table-cell {
+            white-space: nowrap;
+            color: @ink-500;
+            font-family: @font-mono;
+            font-size: 12px;
+        }
+
+        .rdm-slowlog-duration .ivu-table-cell {
+            color: @ink-800;
+            font-family: @font-mono;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .rdm-slowlog-command .ivu-table-cell {
+            color: @ink-700;
+            font-family: @font-mono;
+            font-size: 12px;
+        }
     }
 }
 </style>

@@ -30,12 +30,35 @@ export function initBrowserTransport(vm) {
     window.astilectron = {}
     window.$websocket = new WebSocket(pubsubSocketUrl())
 
+    // 并发请求计数: 第一个请求启动进度条, 最后一个结束才收掉,
+    // 不能只靠 vue-progressbar 的自动动画, 否则短请求也会转十几秒
+    let progressPending = 0
+    const progressStart = () => {
+        progressPending++
+        if (progressPending === 1) vm.$Progress.start()
+    }
+    const progressStop = () => {
+        progressPending = Math.max(0, progressPending - 1)
+        if (progressPending === 0) vm.$Progress.finish()
+    }
+
     window.astilectron.fetch = (fn, url, data, callback) => {
         const withProgress = !url.endsWith('command') && !url.endsWith('info')
-        if (withProgress) vm.$Progress.start()
-        fn(url.startsWith('http') ? url : (process.env.NODE_ENV === 'production' ? window.location.origin : process.env.API_DOMAIN) + url,
+        if (withProgress) progressStart()
+        const done = (message) => {
+            if (withProgress) progressStop()
+            settle(message, vm, callback)
+        }
+        const request = fn(url.startsWith('http') ? url : (process.env.NODE_ENV === 'production' ? window.location.origin : process.env.API_DOMAIN) + url,
             withToken(data),
-            (message) => settle(message, vm, callback))
+            done)
+        // 网络层失败(服务未启动/断网)不会走成功回调, 这里兜底收掉进度条
+        if (withProgress && request && typeof request.fail === 'function') {
+            request.fail(() => {
+                progressStop()
+                settle({ status: 0, msg: '请求失败, 请检查服务是否可用' }, vm, callback)
+            })
+        }
     }
     window.astilectron.post = (url, data, callback) => window.astilectron.fetch($.post, url, data, callback)
     window.astilectron.get = (url, data, callback) => window.astilectron.fetch($.getJSON, url, data, callback)

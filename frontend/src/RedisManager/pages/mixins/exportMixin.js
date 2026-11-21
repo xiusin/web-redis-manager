@@ -29,6 +29,9 @@ export default {
                 this.$Message.error('请先连接并选择一个 DB')
                 return
             }
+            // 工作区浮层互斥: 打开导入导出前先收掉发布订阅/服务监控
+            this.pubsubModal = false
+            this.infoModal = false
             this.transferMode = 'export'
             this.transferKey = key || ''
             this.transferResult = ''
@@ -42,6 +45,8 @@ export default {
                 this.$Message.error('请先连接并选择一个 DB')
                 return
             }
+            this.pubsubModal = false
+            this.infoModal = false
             this.transferMode = 'import'
             this.transferKey = ''
             this.transferContent = ''

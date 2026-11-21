@@ -29,7 +29,15 @@ export function getColumns(type) {
         case 'zset':
             return [
                 { type: 'index', width: 60, align: 'center' },
-                { title: 'VALUE', width: 400, key: 'value' },
+                {
+                    title: 'VALUE',
+                    width: 400,
+                    key: 'value',
+                    // 单元格只显示一行, 完整 member 放到 title 里; 单元格样式负责省略号
+                    render: (h, { row }) => h('span', {
+                        attrs: { title: row.fullValue && row.fullValue.value !== undefined ? row.fullValue.value : row.value }
+                    }, row.value)
+                },
                 { title: 'SCORE', key: 'key', sortable: true, sortType: 'asc' }
             ]
         default:

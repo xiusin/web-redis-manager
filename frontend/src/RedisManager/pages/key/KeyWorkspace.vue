@@ -9,8 +9,8 @@
         </div>
 
         <div class="rdm-tabs" v-if="hasTabs">
-            <Tabs :value="activeKey" :animated="false" type="line" @on-tab-remove="(key) => $emit('tab-remove', key)">
-                <TabPane v-for="(data, key) in tabKeys" closable :name="key" :key="key" :label="tabLabel(key)">
+            <Tabs :value="activeKey" :animated="false" type="line">
+                <TabPane v-for="(data, key) in tabKeys" :name="key" :key="key" :label="renderTabLabel(key)">
                     <KeyTabDetail :key-name="key" :data="data" :editor-opt="editorOpt" :page-size="pageSize"
                         :search="searchKey" :select-row="selectRow" :loading="loading" @flush="(k) => $emit('flush', k)"
                         @rename="(k) => $emit('rename', k)" @ttl="(k, d) => $emit('ttl', k, d)"
@@ -52,7 +52,33 @@ export default {
         // 标签标题格式化: 桌面端保留全名, 浏览器端截断
         tabLabel: { type: Function, default: (key) => key }
     },
+    data() {
+        return {
+            // 每个 key 只生成一次 label 渲染函数, 避免父组件每次 render 都换新函数
+            tabLabelRenderers: {}
+        }
+    },
     methods: {
+        // line 类型的 iView Tabs 不渲染原生关闭按钮, 这里把标题和关闭图标一起画出来
+        renderTabLabel(key) {
+            if (!Object.prototype.hasOwnProperty.call(this.tabLabelRenderers, key)) {
+                const text = this.tabLabel(key)
+                this.tabLabelRenderers[key] = (h) => h('span', { class: 'rdm-tab-label' }, [
+                    h('span', { class: 'rdm-tab-text', attrs: { title: key } }, text),
+                    h('i', {
+                        class: 'ivu-icon ivu-icon-ios-close',
+                        attrs: { title: '关闭' },
+                        on: {
+                            click: (event) => {
+                                event.stopPropagation()
+                                this.$emit('tab-remove', key)
+                            }
+                        }
+                    })
+                ])
+            }
+            return this.tabLabelRenderers[key]
+        },
         onSearchChange(key, val) {
             this.$emit('update:search', key, val)
         }

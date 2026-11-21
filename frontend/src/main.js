@@ -40,7 +40,9 @@ Vue.use(iView)
 
 // 配置 iView $Message
 Vue.prototype.$Message.config({
-    duration: 3
+    duration: 3,
+    // 顶栏 48px, 提示压到顶栏下方, 不遮住连接/导出等入口
+    top: 60
 })
 
 // 创建 router 实例

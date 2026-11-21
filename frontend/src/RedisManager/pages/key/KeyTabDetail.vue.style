@@ -160,71 +160,90 @@
         min-height: 0;
     }
 
-    // 标签条: 轻量下划线, 不做成卡片, 避免与工具条抢重量
+    // 标签条: 浅灰底 + 胶囊 tab, 选中态白底浮起, 比纯文字更容易分辨
     .ivu-tabs-bar {
         margin-bottom: 0;
-        padding: 0 10px;
+        padding: 5px 10px;
         background: @surface-sunken;
         border-bottom: 1px solid @line;
     }
 
     .ivu-tabs-nav-container {
-        height: 36px;
+        height: 30px;
     }
 
     .ivu-tabs-nav-wrap {
         margin-bottom: 0;
     }
 
+    .ivu-tabs-nav {
+        height: 30px;
+    }
+
     .ivu-tabs-tab {
         position: relative;
-        height: 36px;
-        margin: 0 2px 0 0;
+        height: 30px;
+        line-height: 30px;
+        margin: 0 4px 0 0;
         padding: 0 10px;
         border: none;
-        border-radius: 0;
+        border-radius: @radius-sm;
         background: transparent;
-        color: @ink-400;
+        color: @ink-500;
         font-family: @font-mono;
         font-size: 12px;
-        transition: color 0.14s ease;
+        transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 
         &:hover {
-            color: @ink-700;
+            background: @ink-75;
+            color: @ink-800;
         }
     }
 
     .ivu-tabs-tab-active,
     .ivu-tabs-tab-active:hover {
+        background: @surface;
         color: @ink-900;
         font-weight: 600;
+        // 白底胶囊 + 1px 描边 + 顶部品牌色细线, 选中态更清晰
+        box-shadow: @shadow-xs, inset 0 0 0 1px @line, inset 0 2px 0 @brand;
     }
 
-    .ivu-tabs-tab-active::after {
-        content: '';
-        position: absolute;
-        left: 10px;
-        right: 10px;
-        bottom: 0;
-        height: 2px;
-        border-radius: 2px 2px 0 0;
-        background: @brand;
+    .rdm-tab-label {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+        max-width: 240px;
+    }
+
+    .rdm-tab-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .ivu-tabs-tab .ivu-icon-ios-close {
         margin-left: 5px;
-        width: 15px;
-        height: 15px;
+        width: 16px;
+        height: 16px;
         border-radius: @radius-xs;
-        color: @ink-300;
-        font-size: 15px;
-        line-height: 15px;
-        transition: background-color 0.14s ease, color 0.14s ease;
+        color: @ink-400;
+        font-size: 14px;
+        line-height: 16px;
+        cursor: pointer;
+        opacity: 0.55;
+        transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 
         &:hover {
             background: @ink-100;
             color: @ink-700;
+            opacity: 1;
         }
+    }
+
+    .ivu-tabs-tab:hover .ivu-icon-ios-close,
+    .ivu-tabs-tab-active .ivu-icon-ios-close {
+        opacity: 0.9;
     }
 
     .ivu-tabs-ink-bar {
@@ -467,6 +486,13 @@
         &-cell {
             padding: 0 12px;
             line-height: 32px;
+        }
+
+        // 集合内容统一单行, 超宽用省略号; 完整值在行内容编辑区或 title 中查看
+        td .ivu-table-cell {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
     }
 

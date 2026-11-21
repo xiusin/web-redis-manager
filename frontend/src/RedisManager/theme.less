@@ -105,17 +105,26 @@
   }
 
   th {
-    background: @ink-50;
+    height: 38px;
+    padding: 0;
+    background: @surface-sunken;
     color: @ink-400;
     font-weight: 600;
     font-size: 11px;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    border-bottom: 1px solid @ink-100;
+    border-bottom: 1px solid @line;
   }
 
   td {
-    border-bottom: 1px solid @ink-100;
+    height: 40px;
+    padding: 0;
+    border-bottom: 1px solid @ink-75;
+  }
+
+  &-cell {
+    padding: 0 14px;
+    line-height: 1.5;
   }
 
   &-border {
@@ -131,30 +140,60 @@
     background: #fbfcfe;
   }
 
+  // 普通行 hover 用中性浅底; 选中/高亮行才用品牌色, 两种状态不要抢
   &-row:hover td {
+    background: @ink-50 !important;
+  }
+
+  &-row-highlight td {
     background: @brand-soft !important;
   }
 }
 
 // ---------- 弹窗 ----------
 .ivu-modal-content {
+  border: 1px solid @line;
   border-radius: @radius-lg;
   box-shadow: @shadow-lg;
   overflow: hidden;
 }
 
-.ivu-modal-header,
-.ivu-modal-footer {
-  background: @surface;
-  border-color: @ink-100;
-}
-
 .ivu-modal-header {
-  padding: 16px 20px;
+  padding: 18px 52px 16px 20px;
+  background: @surface;
+  border-bottom: 1px solid @ink-75;
 }
 
 .ivu-modal-body {
   padding: 20px;
+  color: @ink-600;
+}
+
+.ivu-modal-footer {
+  padding: 14px 20px;
+  background: @surface-sunken;
+  border-top: 1px solid @ink-75;
+}
+
+// 关闭按钮: 做成可见的 28px 点击区, 不再是角落里的小叉
+.ivu-modal-close {
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: @radius-sm;
+  color: @ink-400;
+  transition: background-color 0.14s ease, color 0.14s ease;
+
+  .ivu-icon {
+    font-size: 18px;
+    line-height: 28px;
+  }
+
+  &:hover {
+    background: @ink-50;
+    color: @ink-800;
+  }
 }
 
 .ivu-modal-mask {
@@ -166,14 +205,29 @@
 .rdm-modal-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-height: 28px;
   color: @ink-900;
   font-size: 14px;
   font-weight: 600;
 
   .ivu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: @radius-sm;
+    background: @brand-soft;
     color: @brand;
-    font-size: 16px;
+    font-size: 15px;
+  }
+
+  // 危险操作(清空/删除)的标题图标用红色, 用户一眼能分辨
+  &.is-danger .ivu-icon {
+    background: fade(@danger, 10%);
+    color: @danger;
   }
 
   small {
@@ -185,8 +239,64 @@
 
 .rdm-modal-footer {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+
+  .ivu-btn {
+    min-width: 72px;
+    margin-left: 0;
+  }
+
+  .ivu-btn-text {
+    min-width: 0;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  // "测试连接"这类次要动作放左边, 主操作和取消留右侧
+  .is-left {
+    margin-right: auto;
+  }
+}
+
+.rdm-confirm-text {
+  margin: 2px 0 6px;
+  color: @ink-600;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+// 弹窗内表单统一密度和标签层级
+.rdm-modal-form {
+  .ivu-form-item {
+    margin-bottom: 18px;
+  }
+
+  .ivu-form-item-label {
+    color: @ink-500;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ivu-input,
+  .ivu-select-selection {
+    border-radius: @radius-sm;
+  }
+
+  .ivu-input {
+    height: 34px;
+  }
+
+  textarea.ivu-input {
+    height: auto;
+  }
+
+  .ivu-radio-wrapper,
+  .ivu-checkbox-wrapper {
+    color: @ink-600;
+    font-size: 12px;
+  }
 }
 
 // ---------- 表单 ----------
@@ -205,6 +315,78 @@
   background: @brand;
   border-color: @brand;
   box-shadow: -1px 0 0 0 @brand;
+}
+
+// 新增 key 的类型选择: 4 x 2 等宽卡片, 不再挤成一条长短不一的横排
+.rdm-type-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: none;
+
+  .ivu-radio-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    // iView 的 small 按钮组把高度锁在 24px, 这里显式拉到和输入框一致的 34px
+    height: 34px !important;
+    margin: 0 !important;
+    padding: 0 10px;
+    border: 1px solid @line !important;
+    border-radius: @radius-sm !important;
+    background: @surface;
+    color: @ink-600;
+    font-family: @font-mono;
+    font-size: 12px;
+    box-shadow: none !important;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+
+    &::before {
+      display: none;
+    }
+
+    &:hover {
+      border-color: @ink-200 !important;
+      background: @ink-50;
+    }
+
+    .ivu-radio {
+      display: none;
+    }
+  }
+
+  .ivu-radio-wrapper-checked {
+    border-color: @brand !important;
+    background: @brand-soft !important;
+    color: @brand-active !important;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px @brand !important;
+  }
+
+  .ivu-radio-wrapper-disabled {
+    border-style: dashed !important;
+    background: @ink-50 !important;
+    color: @ink-300 !important;
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+}
+
+.rdm-type-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: @ink-200;
+
+  &.is-string { background: @type-string; }
+  &.is-list { background: @type-list; }
+  &.is-set { background: @type-set; }
+  &.is-zset { background: @type-zset; }
+  &.is-hash { background: @type-hash; }
+  &.is-stream { background: @type-stream; }
 }
 
 .ivu-switch {

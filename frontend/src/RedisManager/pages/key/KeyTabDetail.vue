@@ -57,7 +57,7 @@
                 <div class="rdm-roweditor">
                     <div class="rdm-roweditor__head">
                         <span class="title">行内容</span>
-                        <span class="row-key" v-if="hasSelection && selectRow.key">field: {{ selectRow.key }}</span>
+                        <span class="row-key" v-if="hasSelection && selectRow.key && rowKeyLabel">{{ rowKeyLabel }}: {{ selectRow.key }}</span>
                         <span class="spacer"></span>
                         <Button size="small" type="primary" icon="md-checkmark" :loading="loading"
                             @click="$emit('save-row', keyName, data)">保存修改</Button>
@@ -132,6 +132,15 @@ export default {
         },
         columns() {
             return getColumns(this.data.type)
+        },
+        // zset 的第二列是分数, stream 是消息 ID, 不要再统一写成 field
+        rowKeyLabel() {
+            switch (this.data.type) {
+                case 'zset': return 'score'
+                case 'stream': return 'id'
+                case 'hash': return 'field'
+                default: return ''
+            }
         },
         // 服务端已按页返回, 这里只做行整形
         rows() {

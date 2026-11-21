@@ -12,12 +12,12 @@
                 <div class="field field--channel">
                     <span class="field__label">自定义频道</span>
                     <Input :value="customChannel" placeholder="优先于左侧选择"
-                        @on-change="(val) => $emit('update:customChannel', val)" />
+                        @input="(val) => $emit('update:customChannel', val)" />
                 </div>
                 <div class="field field--msg">
                     <span class="field__label">消息内容</span>
                     <Input :value="msg" :name="inputName" placeholder="输入要发布的消息，回车发送"
-                        @on-change="(val) => $emit('update:msg', val)" @keyup.enter.native="$emit('send')" />
+                        @input="(val) => $emit('update:msg', val)" @keyup.enter.native="$emit('send')" />
                 </div>
                 <Button type="primary" icon="md-send" @click="$emit('send')">发布</Button>
             </div>

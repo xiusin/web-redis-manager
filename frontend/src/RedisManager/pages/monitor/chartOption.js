@@ -59,7 +59,8 @@ export function timeSeriesOption(labels, series, opts) {
         legend: series.length > 1
             ? { top: 0, right: 0, icon: 'roundRect', itemWidth: 8, itemHeight: 8, textStyle: { color: PALETTE.muted, fontSize: 10 } }
             : undefined,
-        grid: { left: 46, right: 14, top: series.length > 1 ? 26 : 12, bottom: 22, containLabel: true },
+        // right 留够最后一条时间刻度的半宽, 否则 09:33:29 会被裁成 09:33:2
+        grid: { left: 46, right: 28, top: series.length > 1 ? 26 : 12, bottom: 22, containLabel: true },
         xAxis: Object.assign({ type: 'category', boundaryGap: false, data: labels }, axis),
         yAxis: Object.assign({ type: 'value', minInterval: options.minInterval }, axis),
         animationDuration: 240,
@@ -89,9 +90,10 @@ export function donutOption(items, centerLabel, centerValue) {
         title: {
             text: centerValue,
             subtext: centerLabel,
+            // left: 'center' 已经居中整个标题块; 再写 textAlign: 'center'
+            // 会让文字在块内二次居中, 结果整体向左偏
             left: 'center',
             top: '34%',
-            textAlign: 'center',
             textStyle: { color: '#0d1424', fontSize: 16, fontWeight: 600 },
             subtextStyle: { color: PALETTE.muted, fontSize: 10 }
         },

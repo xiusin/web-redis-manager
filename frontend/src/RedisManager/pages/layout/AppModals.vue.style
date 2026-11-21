@@ -10,6 +10,148 @@
 
 .rdm-modal-form {
     .ivu-form-item {
-        margin-bottom: 16px;
+        margin-bottom: 18px;
+    }
+}
+
+// ---------- 命令行: 全屏暗色终端, 去掉四周白边 ----------
+.showJsonModal {
+    .ivu-modal-content {
+        border: none;
+        border-radius: 0;
+        background: #0b0f14;
+        box-shadow: none;
+    }
+
+    .ivu-modal-header {
+        height: 44px;
+        padding: 0 52px 0 18px;
+        background: #0d1117;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .ivu-modal-body {
+        top: 44px;
+        bottom: 0;
+        padding: 0;
+        overflow: auto;
+        background: #0b0f14;
+    }
+
+    .ivu-modal-close {
+        top: 8px;
+        right: 12px;
+        color: #8b949e;
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+        }
+    }
+
+    .rdm-cli-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        color: #d6deeb;
+        font-family: @font-mono;
+        font-size: 12px;
+        font-weight: 600;
+
+        .ivu-icon {
+            color: #7ee787;
+            font-size: 15px;
+        }
+
+        .title {
+            color: #d6deeb;
+        }
+
+        .db {
+            padding: 1px 6px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #8b949e;
+            font-family: @font-mono;
+            font-size: 10px;
+            font-weight: 500;
+        }
+    }
+
+    .vue-terminal-wrapper {
+        height: 100%;
+        background: #0b0f14;
+    }
+
+    #terminal,
+    #terminal.default-height,
+    #terminal.fullscreen-height {
+        height: 100% !important;
+        max-height: none !important;
+        color: #d6deeb;
+        font-family: @font-mono;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    .boring,
+    .boring .prompt,
+    .boring .content {
+        background-color: #0b0f14;
+        color: #d6deeb;
+        font-family: @font-mono;
+        font-weight: 500;
+    }
+
+    .boring .content {
+        padding: 16px 18px 0;
+        line-height: 1.75;
+    }
+
+    .boring .prompt {
+        padding: 0 18px 16px;
+    }
+
+    .boring .content div .cmd_in .cmd_ps,
+    .boring .prompt .input::before {
+        color: #7ee787;
+        text-shadow: 0 0 0 #7ee787;
+        font-weight: 600;
+    }
+
+    .boring .prompt .input,
+    .boring .prompt .input::after {
+        color: transparent;
+        text-shadow: 0 0 0 #e6edf3;
+    }
+
+    .boring .prompt .input.show-caret {
+        color: transparent;
+        opacity: 1;
+    }
+
+    .boring div.prompt div.input,
+    .boring div.content div div.cmd_in,
+    .boring div.prompt div.input::before {
+        line-height: 1.75;
+    }
+
+    .boring .content ul li {
+        color: #d6deeb;
+    }
+
+    .boring .loading span::after {
+        color: #7ee787;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.18);
+        background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.3);
+        background-clip: content-box;
     }
 }

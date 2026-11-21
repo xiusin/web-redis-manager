@@ -147,7 +147,9 @@
         }
 
         &.is-wide {
-            grid-column: 1 / -1;
+            // Less 会把 1 / -1 当除法算成 -1, 必须转义成原生 CSS,
+            // 否则 IO 图表会被塞到最后一条列线上
+            grid-column: ~"1 / -1";
         }
     }
 }
@@ -186,35 +188,63 @@
     }
 }
 
-.serverInfo {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+// 配置表: 参数和值都是 Redis 配置语法, 用等宽字体更好读
+.rdm-config-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    border-bottom: 1px solid @line;
+    background: @surface;
 
-    .ivu-collapse {
-        border: 1px solid @line;
-        border-radius: @radius;
-        background: @surface;
-        box-shadow: @shadow-xs;
-        overflow: hidden;
-    }
-
-    .ivu-collapse-header {
-        color: @ink-600;
+    .title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: @ink-700;
         font-size: 12px;
         font-weight: 600;
+
+        .ivu-icon {
+            color: @ink-300;
+            font-size: 13px;
+        }
     }
 
-    .ivu-collapse-content {
-        background: @surface;
-    }
-
-    pre {
-        margin: 0;
-        color: @ink-500;
+    .count {
+        padding: 1px 7px;
+        border-radius: 99px;
+        background: @ink-50;
+        color: @ink-400;
         font-family: @font-mono;
-        font-size: 12px;
-        line-height: 1.8;
-        user-select: text;
+        font-size: 10px;
+        line-height: 16px;
+    }
+
+    .spacer {
+        flex: 1;
+    }
+
+    .ivu-input {
+        height: 28px;
     }
 }
+
+.rdm-config-table {
+    .ivu-table-cell {
+        font-family: @font-mono;
+        font-size: 12px;
+    }
+
+    .rdm-config-key .ivu-table-cell {
+        color: @ink-700;
+        font-weight: 500;
+    }
+
+    .rdm-config-value .ivu-table-cell {
+        color: @ink-600;
+        word-break: break-all;
+    }
+}
+

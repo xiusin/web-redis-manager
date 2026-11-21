@@ -600,12 +600,18 @@ func RedisManagerRemoveConnection(data RequestData) string {
 			configs = append(configs, v)
 		}
 	}
-	connectionList = configs
-	if pool, ok := redisPools[id]; ok {
-		// 释放该连接的连接池, 否则被删连接仍占着 tcp 连接
-		_ = pool.Close()
-		delete(redisPools, id)
+	// 先把运行时对象关掉再摘配置: dropRedisPool 需要从 connectionList 找到配置,
+	// 它会关闭连接池并清掉哨兵主库地址缓存。
+	dropRedisPool(data)
+	// CLI 是长连接, 不主动关会一直占着这个连接的 socket
+	cliClients.Lock()
+	cliID := strconv.Itoa(int(id))
+	if conn, ok := cliClients.conns[cliID]; ok {
+		_ = conn.Close()
+		delete(cliClients.conns, cliID)
 	}
+	cliClients.Unlock()
+	connectionList = configs
 	_ = writeConfigJSON()
 	return JSON(ResponseData{SuccessCode, SuccessMsg, nil})
 }
@@ -667,6 +673,9 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 	config, err := GetServerCfg(data)
 	ThrowIf(err)
 
+	// redisPools 是全局 map, 同一连接的 flags/dblist/监控采样会并发进来;
+	// 不加锁直接写会触发 Go 运行时的 concurrent map writes 直接崩进程。
+	redisPoolsMu.Lock()
 	if pool, ok = redisPools[config.ID]; !ok {
 		pool = &redis.Pool{
 			Dial: func() (conn redis.Conn, err error) {
@@ -714,6 +723,7 @@ func getRedisClient(data RequestData, getSelectedIndexClient bool, getKey bool) 
 		}
 		redisPools[config.ID] = pool
 	}
+	redisPoolsMu.Unlock()
 	client := pool.Get()
 	var index = 0
 	if getSelectedIndexClient {
@@ -1302,7 +1312,7 @@ func serverActionError(prefix string, err error) string {
 // 老实现逐个 SELECT + DBSIZE: 16 个库就是 32 次往返, 展开一个连接要等一两秒,
 // 远程实例更慢。这里改成先问 databases 配置, 再用一次 INFO Keyspace 拿所有
 // 非空库的数量; 只有 INFO 不可用(部分托管实例禁用/裁剪命令)时才退回逐个 DBSIZE。
-func dbKeyCounts(client redis.Conn) []int {
+func dbKeyCounts(client redis.Conn) ([]int, error) {
 	dbCount := 16
 	if conf, err := redis.Strings(client.Do("CONFIG", "GET", "databases")); err == nil && len(conf) > 1 {
 		if n, err := strconv.Atoi(conf[1]); err == nil && n > 0 && n <= 4096 {
@@ -1310,7 +1320,8 @@ func dbKeyCounts(client redis.Conn) []int {
 		}
 	}
 	counts := make([]int, dbCount)
-	if info, err := redis.String(client.Do("INFO", "Keyspace")); err == nil {
+	info, err := redis.String(client.Do("INFO", "Keyspace"))
+	if err == nil {
 		for _, line := range strings.Split(info, "\n") {
 			line = strings.TrimSpace(line)
 			if !strings.HasPrefix(line, "db") {
@@ -1334,23 +1345,47 @@ func dbKeyCounts(client redis.Conn) []int {
 				}
 			}
 		}
-		return counts
+		return counts, nil
+	}
+	// 密码错/连接断开不能回退成"16 个空库": 那会让前端误以为连接成功,
+	// 直到用户点某个 DB 才在 SELECT 时看到 WRONGPASS。
+	if isAuthError(err) || isConnLevelError(err) {
+		return counts, err
 	}
 	for i := 0; i < dbCount; i++ {
-		// SELECT 失败才说明连接真的不可用; 之前直接 break 返回 200 + 空列表,
-		// 前端会当成"连上了但一个库都没有"
 		if _, err := client.Do("SELECT", i); err != nil {
-			return counts
+			if isAuthError(err) || isConnLevelError(err) {
+				return counts, err
+			}
+			return counts, nil
 		}
 		total, err := redis.Int(client.Do("DBSIZE"))
 		if err != nil {
-			return counts
+			if isAuthError(err) || isConnLevelError(err) {
+				return counts, err
+			}
+			// 权限不足等命令错误: 保留 0, 不阻断连接
+			continue
 		}
 		counts[i] = total
 	}
 	// 读完把游标留在 0 库, 避免后续请求默认落在最后一个库上
 	_, _ = client.Do("SELECT", 0)
-	return counts
+	return counts, nil
+}
+
+// isAuthError 认证失败必须单独识别: Redis 返回的 WRONGPASS/NOAUTH 是
+// redis.Error(命令错误), 不会被 isConnLevelError 当成连接级错误。
+func isAuthError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "wrongpass") ||
+		strings.Contains(msg, "noauth") ||
+		strings.Contains(msg, "authentication required") ||
+		strings.Contains(msg, "invalid username-password") ||
+		strings.Contains(msg, "user is disabled")
 }
 
 // connFlags 只读一次连接配置, 不碰 Redis
@@ -1390,7 +1425,11 @@ func RedisManagerConnectionServer(data RequestData) string {
 			result = JSON(ResponseData{SuccessCode, "读取所有key成功", getKeyValue(client, typeStr, key, ttl, current, size, newContentMatcher(data), data)})
 			return nil
 		case "dblist":
-			result = JSON(ResponseData{SuccessCode, "连接数据库成功", dbKeyCounts(client)})
+			counts, err := dbKeyCounts(client)
+			if err != nil {
+				return err
+			}
+			result = JSON(ResponseData{SuccessCode, "连接数据库成功", counts})
 			return nil
 		case "flags":
 			// 连接除了建连之外不发任何命令: 前端靠它拿到只读标记
@@ -1406,7 +1445,11 @@ func RedisManagerConnectionServer(data RequestData) string {
 		if _, ok := err.(unknownActionError); ok {
 			return JSON(ResponseData{FailedCode, err.Error(), nil})
 		}
-		return JSON(ResponseData{FailedCode, serverActionError("读取失败", err), nil})
+		prefix := "读取失败"
+		if action == "dblist" {
+			prefix = "连接失败"
+		}
+		return JSON(ResponseData{FailedCode, serverActionError(prefix, err), nil})
 	}
 	return result
 }

@@ -146,20 +146,19 @@
         }
     }
 
-    // 子级缩进: 用左侧细导轨表达层级, 比纯缩进更清楚
+    // 子级缩进: 只保留缩进, 不画竖向导轨
     .ivu-tree-children {
         flex: 0 0 100%;
         padding-left: 10px;
         margin-left: 8px;
-        border-left: 1px solid @line;
     }
 
     // 树节点内的操作按钮: 默认隐藏, hover 才出现
     .node-actions {
         display: inline-flex;
+        flex: 0 0 auto;
         align-items: center;
         gap: 0;
-        float: right;
         opacity: 0;
         transition: opacity 0.12s ease;
 
@@ -183,6 +182,19 @@
                 color: @danger;
             }
         }
+
+        .rdm-broom {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 13px;
+            height: 13px;
+
+            svg {
+                width: 13px;
+                height: 13px;
+            }
+        }
     }
 
     .ivu-tree-title-selected .node-actions {
@@ -196,14 +208,52 @@
         flex: 1;
         min-width: 0;
         height: 100%;
+        border-radius: @radius-sm;
+        transition: background-color 0.12s ease;
+
+        // iView 的自定义 render 会用 .node-row 替换掉 .ivu-tree-title,
+        // hover 必须挂在这里, 否则 .node-actions 永远保持 opacity: 0
+        &:hover {
+            background: @ink-50;
+            color: @ink-900;
+
+            .node-actions {
+                opacity: 1;
+            }
+        }
+    }
+
+    // 连接状态灯: 灰=未连接, 黄=连接中, 绿=已连接, 红=失败
+    .node-status {
+        flex: 0 0 6px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: @ink-200;
+        transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+        &.is-connecting {
+            background: @warning;
+            animation: rdm-connection-pulse 1s ease-in-out infinite;
+        }
+
+        &.is-online {
+            background: @success;
+            box-shadow: 0 0 0 3px fade(@success, 16%);
+        }
+
+        &.is-error {
+            background: @danger;
+            box-shadow: 0 0 0 3px fade(@danger, 14%);
+        }
     }
 
     .node-label {
         display: flex;
         align-items: center;
         gap: 6px;
+        flex: 1;
         min-width: 0;
-        max-width: calc(100% - 46px);
 
         .ivu-icon {
             flex: 0 0 auto;
@@ -220,3 +270,14 @@
 }
 
 // key 列表面板
+
+@keyframes rdm-connection-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}

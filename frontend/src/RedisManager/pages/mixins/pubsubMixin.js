@@ -38,8 +38,15 @@ export default {
                 } catch (e) {
                     return
                 }
-                this.channelMsg = ''
-                this.loadPubSubChannels()
+                if (!message || typeof message !== 'object') return
+                // 服务端对 WS 请求的回执: 订阅请求会带回频道列表(data 为数组)。
+                // 这里只更新列表, 绝不能再发起 loadPubSubChannels, 否则回执->请求->回执死循环。
+                if (typeof message.channel !== 'string') {
+                    if (message.status === 200 && Array.isArray(message.data)) {
+                        this.channels = message.data
+                    }
+                    return
+                }
                 this.$Message.destroy()
                 this.$Message.success('发送到channel:' + this.activeChannel() + '的消息成功')
                 this.pushPubSubMessage(message)
@@ -118,27 +125,26 @@ export default {
         openPubSubTab() {
             this.pubsubModal = !this.pubsubModal
             if (!this.pubsubModal) return
+            // 发布订阅 / 服务监控 / 导入导出共用工作区, 同时只能显示一个
             this.infoModal = false
+            this.transferVisible = false
             this.loadPubSubChannels()
         },
         openInfoTab() {
-            this.infoModal = !this.infoModal
-            if (this.infoModal) this.pubsubModal = false
+            // 服务监控是右侧默认面板, 不可关闭; 顶栏按钮只负责切回来
+            this.infoModal = true
+            this.pubsubModal = false
+            this.transferVisible = false
         },
         showCliModal() {
             this.showJsonModal = true
         },
         loadPubSubChannels() {
-            // 这条请求走的是普通 POST, 服务端不会把它当成订阅者。
-            // 必须先在 websocket 上订阅, 否则频道里的消息永远到不了前端。
+            // 频道列表也走 websocket: 服务端回执里带回 channels, 由 onmessage 更新。
+            // 必须先订阅, 否则服务端不会为这条 WS 建立订阅者。
+            if (this.currentConnectionId === '') return
             this.ensurePubSubSubscribed()
-            Api.pubSub({ id: this.currentConnectionId }, (data) => {
-                if (data.status === 200) {
-                    this.channels = data.data
-                } else {
-                    this.$Message.error(data.msg)
-                }
-            })
+            Api.pubSub({ id: this.currentConnectionId })
         },
         // 确保当前连接已在 websocket 侧建立订阅(PSubscribe *), 幂等
         ensurePubSubSubscribed() {

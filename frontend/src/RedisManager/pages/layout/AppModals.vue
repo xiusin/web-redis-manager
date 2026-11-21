@@ -51,7 +51,7 @@
                 </FormItem>
             </Form>
             <div slot="footer" class="rdm-modal-footer">
-                <Button type="text" :loading="connection.loading" @click="$emit('connection-test')">测试连接</Button>
+                <Button class="is-left" type="text" :loading="connection.loading" @click="$emit('connection-test')">测试连接</Button>
                 <Button @click="close('connection')">取消</Button>
                 <Button type="primary" :loading="connection.loading" @click="$emit('connection-save')">保存并连接</Button>
             </div>
@@ -105,15 +105,15 @@
                     <Input ref="addKeyName" v-model="addKey.value.key" placeholder="请输入 key 名称"></Input>
                 </FormItem>
                 <FormItem label="类型">
-                    <RadioGroup v-model="addKey.type" type="button" size="small">
-                        <Radio label="string"></Radio>
-                        <Radio label="list"></Radio>
-                        <Radio label="set"></Radio>
-                        <Radio label="zset"></Radio>
-                        <Radio label="hash"></Radio>
-                        <Radio label="stream"></Radio>
-                        <Radio label="JSON" disabled></Radio>
-                        <Radio label="RediSearch" disabled></Radio>
+                    <RadioGroup v-model="addKey.type" type="button" size="small" class="rdm-type-picker">
+                        <Radio label="string"><span class="rdm-type-dot is-string"></span><span>string</span></Radio>
+                        <Radio label="list"><span class="rdm-type-dot is-list"></span><span>list</span></Radio>
+                        <Radio label="set"><span class="rdm-type-dot is-set"></span><span>set</span></Radio>
+                        <Radio label="zset"><span class="rdm-type-dot is-zset"></span><span>zset</span></Radio>
+                        <Radio label="hash"><span class="rdm-type-dot is-hash"></span><span>hash</span></Radio>
+                        <Radio label="stream"><span class="rdm-type-dot is-stream"></span><span>stream</span></Radio>
+                        <Radio label="JSON" disabled><span class="rdm-type-dot"></span><span>JSON</span></Radio>
+                        <Radio label="RediSearch" disabled><span class="rdm-type-dot"></span><span>RediSearch</span></Radio>
                     </RadioGroup>
                 </FormItem>
                 <FormItem label="SCORE" v-if="addKey.type === 'zset'">
@@ -141,7 +141,7 @@
                 <Icon type="md-add" /> 插入一行
                 <small>{{ addRow.value.key }}</small>
             </div>
-            <div>
+            <div class="rdm-modal-form">
                 <Input ref="rowKey" v-model="addRow.value.newRowKey" style="margin-bottom: 8px" v-if="addRow.data.type === 'hash'"
                     placeholder="请输入新 key"></Input>
                 <Input ref="rowKey" v-model="addRow.value.newRowKey" style="margin-bottom: 8px" v-if="addRow.data.type === 'zset'"
@@ -159,7 +159,7 @@
 
         <!-- 危险操作确认 -->
         <Modal :value="confirmVisible" width="400" @input="(val) => $emit('close', 'confirm')">
-            <div slot="header" class="rdm-modal-title">
+            <div slot="header" class="rdm-modal-title is-danger">
                 <Icon type="md-alert" /> 操作确认
             </div>
             <p class="rdm-confirm-text">{{ confirm.text }}</p>
@@ -175,7 +175,7 @@
                 <Icon type="md-swap" /> 移动 KEY 到其它 DB
             </div>
             <div class="rdm-move-body">
-                <Form :label-width="50">
+                <Form :label-width="50" class="rdm-modal-form">
                     <FormItem label="DB">
                         <Select v-model="move.db" placeholder="选择目标 DB">
                             <Option v-for="index in dbCount" :key="index - 1" :value="index - 1"
@@ -194,6 +194,11 @@
 
         <!-- 命令行 -->
         <Modal class="showJsonModal" :value="cliVisible" fullscreen footer-hide @input="(val) => $emit('close', 'cli')">
+            <div slot="header" class="rdm-cli-head">
+                <Icon type="md-terminal" />
+                <span class="title">redis-cli</span>
+                <span class="db">DB {{ cli.dbIndex >= 0 ? cli.dbIndex : 0 }}</span>
+            </div>
             <VueTerminal v-if="cliVisible" :id="cli.connectionId" :index="cli.dbIndex" console-sign="redis-cli $"
                 style="height: 100%; font-size:14px;" @command="(data, resolve) => $emit('command', data, resolve)"></VueTerminal>
         </Modal>

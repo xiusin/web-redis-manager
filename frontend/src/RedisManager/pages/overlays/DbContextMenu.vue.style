@@ -1,0 +1,198 @@
+// DB 右键菜单: 浮在树上层, 不占布局
+.rdm-dbmenu {
+    position: fixed;
+    z-index: 3000;
+    width: 232px;
+    padding: 6px;
+    background: @surface-raised;
+    border: 1px solid @line;
+    border-radius: @radius-lg;
+    box-shadow: @shadow-lg;
+    user-select: none;
+    outline: none;
+    animation: rdm-dbmenu-in 0.12s ease;
+
+    // 头部做成浅色信息区: DB 徽标 + 数量 + 连接名, 和下面的操作区分开
+    &__head {
+        margin: -6px -6px 5px;
+        padding: 10px 12px 9px;
+        background: @surface-sunken;
+        border-bottom: 1px solid @line;
+        border-radius: @radius-lg @radius-lg 0 0;
+    }
+
+    &__row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    &__db {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 7px;
+        border-radius: @radius-xs;
+        background: @brand-soft;
+        color: @brand-active;
+        font-family: @font-mono;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+    }
+
+    &__meta {
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: @surface;
+        color: @ink-400;
+        font-family: @font-mono;
+        font-size: 10px;
+        line-height: 16px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__conn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 7px;
+        overflow: hidden;
+        color: @ink-400;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    &__dot {
+        flex: 0 0 5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: @success;
+        box-shadow: 0 0 0 2px fade(@success, 16%);
+    }
+
+    &__conn-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    &__sep {
+        height: 1px;
+        margin: 5px 8px;
+        background: @line;
+    }
+
+    &__item {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 32px;
+        padding: 0 9px;
+        border: none;
+        border-radius: @radius-sm;
+        background: transparent;
+        color: @ink-600;
+        font-family: @font-sans;
+        font-size: 12.5px;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 0.12s ease, color 0.12s ease;
+
+        .ivu-icon {
+            flex: 0 0 16px;
+            width: 16px;
+            margin-right: 9px;
+            color: @ink-300;
+            font-size: 15px;
+            text-align: center;
+            transition: color 0.12s ease;
+        }
+
+        &:hover,
+        &:focus {
+            outline: none;
+            background: @brand-soft;
+            color: @brand-active;
+
+            .ivu-icon {
+                color: @brand;
+            }
+        }
+
+        &.is-danger {
+            color: @danger;
+
+            .ivu-icon,
+            .rdm-dbmenu__icon {
+                color: fade(@danger, 75%);
+            }
+
+            &:hover,
+            &:focus {
+                background: fade(@danger, 9%);
+                color: @danger;
+
+                .ivu-icon,
+                .rdm-dbmenu__icon {
+                    color: @danger;
+                }
+            }
+        }
+
+        &.is-disabled,
+        &:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            background: transparent;
+            color: @ink-400 !important;
+
+            .ivu-icon {
+                color: @ink-300 !important;
+            }
+        }
+    }
+
+    &__icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 16px;
+        width: 16px;
+        height: 16px;
+        margin-right: 9px;
+        color: @ink-300;
+
+        svg {
+            width: 15px;
+            height: 15px;
+        }
+    }
+
+    &__label {
+        flex: 1;
+        min-width: 0;
+    }
+
+    &__hint {
+        margin-left: 8px;
+        padding: 1px 5px;
+        border-radius: 99px;
+        background: @ink-50;
+        color: @ink-400;
+        font-size: 9px;
+        line-height: 14px;
+    }
+}
+
+@keyframes rdm-dbmenu-in {
+    from {
+        opacity: 0;
+        transform: translateY(-2px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

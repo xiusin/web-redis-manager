@@ -17,8 +17,10 @@ import (
 var readonlyActions = map[string]struct{}{
 	"removekey": {}, "removerow": {}, "updatekey": {}, "addkey": {},
 	"flushDB": {}, "renameKey": {}, "command": {}, "moveKey": {}, "pubsub": {},
-	// 连接配置本身也是写操作: 能改连接就能绕过只读去连别的库
-	"save": {}, "remove": {},
+	// 连接配置本身也是写操作: 能改连接就能绕过只读去连别的库。
+	// remove 不在此列: 删除已保存的连接只是管理动作, 不会写 Redis,
+	// 只读连接也应该能被删掉。
+	"save": {},
 	// 导入会写目标库; 导出只读, 不在这里拦
 	"importKeys": {}, "importRDB": {},
 }

@@ -5,7 +5,7 @@
             @cli="showCliModal" @export="openExportPanel('')" @import="openImportPanel" />
 
         <div class="rdm-body">
-            <AppSidebar v-if="!isQtWebView()" :tree="connectionTreeList" :load-data="loadData"
+            <AppSidebar v-if="!isQtWebView()" ref="sidebar" :tree="connectionTreeList" :load-data="loadData"
                 @new-connection="showLoginModal" />
 
             <KeyListPanel :keys="keysList" :total="currentTotalKeyNum" :filter="keyFilter" :cursor="keyCursor"
@@ -41,7 +41,7 @@
                     @download="downloadExport" @copy="copyExport" @close="transferVisible = false" />
 
                 <OverlayPanel v-if="currentConnectionId !== '' && infoModal" title="服务监控" icon="md-pulse"
-                    :desc="currentConnection" @close="infoModal = false">
+                    :desc="currentConnection" :closable="false">
                     <info-tabs ref="infoTabs" :current-connection-id.sync="currentConnectionId"
                         :current-connection-index="currentDbIndex" :read-only="currentReadonly" />
                 </OverlayPanel>
@@ -64,6 +64,10 @@
             @ttl-ok="onTtlOk" @rename-ok="renameKey" @add-key-ok="addNewKey" @add-row-ok="onAddRowOk"
             @confirm-ok="confirmModalEvent" @move-ok="moveKeyOk" @command="onCliCommand"
             @close="onModalClose" />
+
+        <DbContextMenu v-if="dbMenu.visible" :x="dbMenu.x" :y="dbMenu.y" :db="dbMenu.data"
+            :connection="dbMenu.connection" :readonly="dbMenu.readonly"
+            @close="closeDbContextMenu" @select="onDbMenuSelect" />
     </div>
 </template>
 
@@ -79,6 +83,7 @@ import KeyWorkspace from './key/KeyWorkspace'
 import PubSubOverlay from './overlays/PubSubOverlay'
 import OverlayPanel from './overlays/OverlayPanel'
 import TransferOverlay from './overlays/TransferOverlay'
+import DbContextMenu from './overlays/DbContextMenu'
 
 import sessionMixin, { defaultConnectionForm } from './mixins/sessionMixin'
 import pubsubMixin from './mixins/pubsubMixin'
@@ -102,6 +107,7 @@ export default {
         PubSubOverlay,
         OverlayPanel,
         TransferOverlay,
+        DbContextMenu,
         InfoTabs
     },
     mixins: [sessionMixin, pubsubMixin, exportMixin],
@@ -139,7 +145,7 @@ export default {
             rowValue: { data: {}, key: '', score: 100, newRowKey: '', newRowValue: '' },
             newValue: { data: '', key: '', keyorscore: '', db: -1, redis_id: 0 },
             sk: '',
-            infoModal: false,
+            infoModal: true, // 服务监控默认展示在右侧面板
             connectionListData: [],
             connectionTreeList: [],
             currentLoadingKey: '缓存',
@@ -167,6 +173,8 @@ export default {
             keyFilterTimer: null,
             pubsubRetry: 0,
             pubsubSubscribedId: '', // 已在 websocket 上订阅的连接 id
+            // DB 节点的右键菜单(overlays/DbContextMenu.vue)
+            dbMenu: { visible: false, x: 0, y: 0, data: null, node: null, root: null, connection: '', readonly: false },
             // 导出/导入浮层状态: 界面在 overlays/TransferOverlay.vue, 逻辑在 mixins/exportMixin.js
             transferVisible: false,
             transferMode: 'export',

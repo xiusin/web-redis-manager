@@ -72,6 +72,22 @@
                             <ChartCard title="CPU 累计占用" icon="md-speedometer" unit="s" :option="cpuOption"
                                 :ready="history.labels.length > 1" height="190" />
                         </div>
+                        <div class="rdm-charts__item">
+                            <ChartCard title="内存碎片率" icon="md-analytics" unit="x" :option="fragOption"
+                                :ready="history.labels.length > 0" height="190" />
+                        </div>
+                        <div class="rdm-charts__item">
+                            <ChartCard title="命中 / 未命中" icon="md-checkmark-circle" unit="次/s" :option="hitRateOption"
+                                :ready="history.labels.length > 1" height="190" />
+                        </div>
+                        <div class="rdm-charts__item">
+                            <ChartCard title="过期 / 淘汰" icon="md-trash" unit="个/s" :option="expireOption"
+                                :ready="history.labels.length > 1" height="190" />
+                        </div>
+                        <div class="rdm-charts__item">
+                            <ChartCard title="新建 / 拒绝连接" icon="md-people" unit="个/s" :option="connRateOption"
+                                :ready="history.labels.length > 1" height="190" />
+                        </div>
                         <div class="rdm-charts__item" v-for="item in donuts" :key="item.title">
                             <ChartCard :title="item.title" :icon="item.icon" :option="item.option"
                                 :ready="item.ready" height="190" />
@@ -91,7 +107,15 @@
 
             <TabPane label="配置" name="config">
                 <div class="rdm-info-panel">
-                    <Table size="small" :columns="configColumns" :data="configRows" stripe></Table>
+                    <div class="rdm-config-bar">
+                        <span class="title"><Icon type="md-options" /> 配置项</span>
+                        <span class="count">{{ configFilter.trim() ? filteredConfigRows.length + ' / ' + configRows.length : configRows.length }}</span>
+                        <span class="spacer"></span>
+                        <Input v-model="configFilter" size="small" placeholder="按参数名过滤" clearable
+                            style="width: 220px" />
+                    </div>
+                    <Table class="rdm-config-table" size="small" :columns="configColumns" :data="filteredConfigRows"
+                        stripe no-data-text="没有匹配的配置项"></Table>
                 </div>
             </TabPane>
 
@@ -152,9 +176,13 @@ export default {
             slowLogThreshold: '-',
             slowLogKeyword: '',
             configRows: [],
+            configFilter: '',
+            // 曲线历史必须在这里初始化: 模板里的 :option 会在首次渲染时求值,
+            // 只靠 reset() 赋值会让 memoryOption 读到 undefined.labels
+            history: emptyHistory(),
             configColumns: [
-                { title: '参数', key: 'key', width: 300 },
-                { title: '当前值', key: 'value' }
+                { title: '参数', key: 'key', width: 300, className: 'rdm-config-key' },
+                { title: '当前值', key: 'value', className: 'rdm-config-value' }
             ]
         }
     },
@@ -162,6 +190,11 @@ export default {
         alive() {
             const id = this.currentConnectionId
             return id !== undefined && id !== null && id !== '' && Number(id) >= 0
+        },
+        filteredConfigRows() {
+            const word = this.configFilter.trim().toLowerCase()
+            if (!word) return this.configRows
+            return this.configRows.filter((item) => String(item.key || '').toLowerCase().indexOf(word) > -1)
         },
         metrics() {
             const info = this.info
@@ -230,8 +263,32 @@ export default {
         },
         connOption() {
             return timeSeriesOption(this.history.labels, [
-                lineSeries('连接数', this.series('clients'), PALETTE.info, PALETTE.infoSoft)
+                lineSeries('连接数', this.series('clients'), PALETTE.info, PALETTE.infoSoft),
+                lineSeries('阻塞', this.series('blocked'), PALETTE.danger, PALETTE.dangerSoft)
             ])
+        },
+        fragOption() {
+            return timeSeriesOption(this.history.labels, [
+                lineSeries('碎片率', this.series('frag'), PALETTE.warning)
+            ], { valueFormatter: (val) => Number(val).toFixed(2) + 'x' })
+        },
+        hitRateOption() {
+            return timeSeriesOption(this.history.labels, [
+                lineSeries('命中', this.series('hitRate'), PALETTE.success, PALETTE.successSoft),
+                lineSeries('未命中', this.series('missRate'), PALETTE.danger, PALETTE.dangerSoft)
+            ], { valueFormatter: (val) => formatCount(val) + ' /s' })
+        },
+        expireOption() {
+            return timeSeriesOption(this.history.labels, [
+                lineSeries('过期', this.series('expired'), PALETTE.info, PALETTE.infoSoft),
+                lineSeries('淘汰', this.series('evicted'), PALETTE.warning, PALETTE.warningSoft)
+            ], { valueFormatter: (val) => formatCount(val) + ' /s' })
+        },
+        connRateOption() {
+            return timeSeriesOption(this.history.labels, [
+                lineSeries('新建', this.series('newConns'), PALETTE.brand, PALETTE.brandSoft),
+                lineSeries('拒绝', this.series('rejected'), PALETTE.danger, PALETTE.dangerSoft)
+            ], { valueFormatter: (val) => formatCount(val) + ' /s' })
         },
         keyOption() {
             return timeSeriesOption(this.history.labels, [
@@ -360,6 +417,13 @@ export default {
             snap.ops = delta(snap.totalCommands, this.prevSnap && this.prevSnap.totalCommands, seconds)
             snap.netIn = delta(snap.netInput, this.prevSnap && this.prevSnap.netInput, seconds)
             snap.netOut = delta(snap.netOutput, this.prevSnap && this.prevSnap.netOutput, seconds)
+            // 累计计数器统一按秒差分, 曲线比概览里的总数更能看出突增
+            snap.hitRate = delta(snap.hits, this.prevSnap && this.prevSnap.hits, seconds)
+            snap.missRate = delta(snap.misses, this.prevSnap && this.prevSnap.misses, seconds)
+            snap.expiredRate = delta(snap.expiredKeys, this.prevSnap && this.prevSnap.expiredKeys, seconds)
+            snap.evictedRate = delta(snap.evictedKeys, this.prevSnap && this.prevSnap.evictedKeys, seconds)
+            snap.newConns = delta(snap.totalConnections, this.prevSnap && this.prevSnap.totalConnections, seconds)
+            snap.rejectedRate = delta(snap.rejectedConnections, this.prevSnap && this.prevSnap.rejectedConnections, seconds)
 
             this.groups = groups
             this.snap = snap
@@ -378,11 +442,19 @@ export default {
                 memory: +(snap.usedMemory / 1024 / 1024).toFixed(2),
                 memoryPeak: +(snap.peakMemoryMB || 0).toFixed(2),
                 hit: snap.hitRatio,
+                hitRate: snap.hitRate,
+                missRate: snap.missRate,
                 clients: snap.clients,
+                blocked: snap.blockedClients,
                 keys: snap.totalKeys,
+                frag: snap.memFragmentation,
                 ops: snap.ops,
                 netIn: +(snap.netIn / 1024).toFixed(1),
                 netOut: +(snap.netOut / 1024).toFixed(1),
+                expired: snap.expiredRate,
+                evicted: snap.evictedRate,
+                newConns: snap.newConns,
+                rejected: snap.rejectedRate,
                 cpuSys: snap.cpuSys,
                 cpuUser: snap.cpuUser
             }
